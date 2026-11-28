@@ -35,8 +35,8 @@ ws.onopen = () => {
 };
 ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
 ws.onclose = (ev) => {
-  const why = ev.code === 4401 ? "sesión vencida: volvé a ingresar"
-    : ev.code === 4403 ? "no tenés acceso a este nodo"
+  const why = ev.code === 4401 ? "sesión vencida: vuelve a ingresar"
+    : ev.code === 4403 ? "no tienes acceso a este nodo"
     : "desconectado";
   statusEl.textContent = why;
   term.write(`\r\n\x1b[2m[${why}]\x1b[0m\r\n`);

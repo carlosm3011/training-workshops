@@ -1,6 +1,6 @@
 # 02 - Los registros de DNSSEC
 
-> Nota sobre los ejemplos: `example.com` no está firmado en la vida real, así que para ver registros DNSSEC reales usamos **isc.org** (Internet Systems Consortium, mantenedores de BIND), uno de los dominios pioneros en firmar su zona. Las consultas se hicieron el 10/07/2026 — si las repetís, los valores van a diferir (las firmas y claves rotan).
+> Nota sobre los ejemplos: `example.com` no está firmado en la vida real, así que para ver registros DNSSEC reales usamos **isc.org** (Internet Systems Consortium, mantenedores de BIND), uno de los dominios pioneros en firmar su zona. Las consultas se hicieron el 10/07/2026 — si las repites, los valores van a diferir (las firmas y claves rotan).
 
 DNSSEC agrega cuatro tipos de registro nuevos a una zona: **DNSKEY**, **RRSIG**, **DS** y **NSEC**. Cada uno cumple un rol distinto en la cadena de confianza vista en el [módulo 1](01-Introduccion.md).
 
@@ -47,7 +47,7 @@ Lo importante del RRSIG, sin entrar en el formato binario completo:
 - `27566` — key id de la DNSKEY que firmó este RRset (coincide con la ZSK que vimos arriba).
 - `isc.org.` — nombre de la zona firmante.
 
-Fijate que la KSK (7250) **no** firmó este registro A — lo firmó la ZSK (27566). Si consultás el DNSKEY RRset vas a ver lo contrario:
+Fíjate que la KSK (7250) **no** firmó este registro A — lo firmó la ZSK (27566). Si consultas el DNSKEY RRset vas a ver lo contrario:
 
 ```
 $ dig +dnssec +multiline DNSKEY isc.org | grep RRSIG -A2
@@ -74,7 +74,7 @@ isc.org.  3600 IN RRSIG DS 8 2 3600 (
               ...
 ```
 
-Notá tres cosas:
+Observa tres cosas:
 
 - El `7250` inicial es el key id de la KSK de `isc.org` — el DS apunta a esa clave específica.
 - El DS de `isc.org` está firmado por la clave `13950`, que pertenece a la zona **`org.`**, no a `isc.org`. Esto es literalmente el eslabón de la cadena: el padre certifica al hijo.

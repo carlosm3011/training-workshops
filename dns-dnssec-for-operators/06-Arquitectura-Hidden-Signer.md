@@ -32,7 +32,7 @@ KSK + ZSK privadas"]
     NS3 --> INTERNET
 ```
 
-Notá que el signer no tiene ninguna flecha hacia "Resolvers / internet" — esa es exactamente la propiedad que estamos construyendo.
+Observa que el signer no tiene ninguna flecha hacia "Resolvers / internet" — esa es exactamente la propiedad que estamos construyendo.
 
 ## Migrar `example.com` a esta arquitectura
 

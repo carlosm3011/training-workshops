@@ -7,8 +7,8 @@
 {% endblock %}
 {% block main %}
 <p class="hint">
-  Hacé clic en el nombre de un nodo para abrir una terminal en una pestaña nueva.
-  Después de cambiar la configuración, usá <code>rndc reload</code> o
+  Haz clic en el nombre de un nodo para abrir una terminal en una pestaña nueva.
+  Después de cambiar la configuración, usa <code>rndc reload</code> o
   <code>systemctl restart bind9</code> dentro del nodo. «Reiniciar» reinicia
   el contenedor completo; también sirve para recuperar un nodo roto.
 </p>
@@ -61,9 +61,9 @@
   <div id="ds">
     <h3>DS</h3>
     <p class="hint">
-      Generá el DS en el nodo que firma, con <code>dnssec-dsfromkey</code> sobre el
-      archivo <code>.key</code> de la KSK, y pegá la línea que imprime. Para cambiar
-      un DS, publicá el nuevo antes de quitar el viejo.
+      Genera el DS en el nodo que firma, con <code>dnssec-dsfromkey</code> sobre el
+      archivo <code>.key</code> de la KSK, y pega la línea que imprime. Para cambiar
+      un DS, publica el nuevo antes de quitar el viejo.
     </p>
     <table id="ds-records">
       <thead><tr><th>Key tag</th><th>Algoritmo</th><th>Digest</th><th></th></tr></thead>

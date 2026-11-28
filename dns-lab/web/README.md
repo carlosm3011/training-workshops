@@ -1,6 +1,6 @@
 # Web page
 
-The lab's web page, `dnslab-web`: students log in, see their nodes, open terminals on them, and start, stop or restart them, and publish their zone's DS in `lab.`. The UI is in Spanish, like the course.
+The lab's web page, `dnslab-web`: students log in, see their nodes, open terminals on them, and start, stop or restart them, and publish their zone's DS in `lab.`. The UI is in neutral Spanish with tú, like the course (#34).
 
 ## What it does
 

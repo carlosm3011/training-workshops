@@ -6,7 +6,7 @@ A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../
 
 [GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in the [M0-Initial-Lab milestone](https://github.com/carlosm3011/training-workshops/milestone/1).
 
-> **Status:** usable for courses. Modules 3, 4 and 6 of the student guide have been run end to end in the lab. Open: the guide as HTML in the web page (#32), neutral Spanish in the page (#34), Let's Encrypt (#11).
+> **Status:** usable for courses. Modules 3, 4 and 6 of the student guide have been run end to end in the lab. Open: the guide as HTML in the web page (#32), Let's Encrypt (#11).
 
 ## Instructor guide
 

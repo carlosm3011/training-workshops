@@ -260,15 +260,15 @@ def parse_ds_line(line: str, zone: dns.name.Name):
     if not rest:
         raise FormError(f"No es un registro DS: «{line}».")
     if rest[0].upper() != "DS":
-        raise FormError(f"Es un registro {rest[0].upper()}, no DS. Pegá la salida de dnssec-dsfromkey.")
+        raise FormError(f"Es un registro {rest[0].upper()}, no DS. Pega la salida de dnssec-dsfromkey.")
     if owner != zone:
-        raise FormError(f"Solo podés publicar DS para {zone.to_text()} y este es para {owner.to_text()}")
+        raise FormError(f"Solo puedes publicar DS para {zone.to_text()} y este es para {owner.to_text()}")
     try:
         rd = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.DS, " ".join(rest[1:]))
     except dns.exception.DNSException as e:
         raise FormError(f"El DS no es válido ({e}).") from None
     if rd.digest_type not in DS_TYPE_NAMES:
-        raise FormError(f"Tipo de digest {rd.digest_type} desconocido: usá 2 (SHA-256) o 4 (SHA-384).")
+        raise FormError(f"Tipo de digest {rd.digest_type} desconocido: usa 2 (SHA-256) o 4 (SHA-384).")
     return rd
 
 
@@ -277,9 +277,9 @@ def parse_ds_input(text: str, zone: dns.name.Name) -> list:
     lines = [l.strip() for l in text.splitlines()]
     lines = [l for l in lines if l and not l.startswith(";")]
     if not lines:
-        raise FormError("Pegá al menos un registro DS.")
+        raise FormError("Pega al menos un registro DS.")
     if len(lines) > 10:
-        raise FormError("Demasiadas líneas: pegá solo los registros DS.")
+        raise FormError("Demasiadas líneas: pega solo los registros DS.")
     return [parse_ds_line(l, zone) for l in lines]
 
 

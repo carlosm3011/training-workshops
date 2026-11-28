@@ -17,19 +17,19 @@ KASP (Key and Signing Policy) es el mecanismo con el que BIND automatiza todo el
 
 ## Migrar el primario a firmado inline
 
-Hasta el módulo 3, `/etc/bind/db.example.com` era el archivo que editás a mano y que `named` cargaba tal cual. Con **inline-signing**, ese archivo pasa a ser la **fuente sin firmar**: la seguís editando vos (agregar un registro, cambiar una IP), pero `named` ya no la sirve directamente. En su lugar, mantiene una copia interna firmada — separada, gestionada por él — y es esa copia la que efectivamente se responde en las consultas y se transfiere al secundario.
+Hasta el módulo 3, `/etc/bind/db.example.com` era el archivo que editas a mano y que `named` cargaba tal cual. Con **inline-signing**, ese archivo pasa a ser la **fuente sin firmar**: la sigues editando tú (agregar un registro, cambiar una IP), pero `named` ya no la sirve directamente. En su lugar, mantiene una copia interna firmada — separada, gestionada por él — y es esa copia la que efectivamente se responde en las consultas y se transfiere al secundario.
 
 ```mermaid
 graph LR
     A["db.example.com
-(fuente sin firmar, la editás vos)"] -->|KASP firma internamente| B["copia firmada
+(fuente sin firmar, la editas tú)"] -->|KASP firma internamente| B["copia firmada
 (gestionada por named)"]
     B -->|AXFR/IXFR, sin cambios desde el módulo 3| C["Secundario"]
 ```
 
 Esta separación entre "fuente sin firmar" y "copia firmada" —hoy interna, dentro del mismo proceso `named`— es exactamente el concepto que el [módulo 6](06-Arquitectura-Hidden-Signer.md) lleva un paso más allá, separándolas en dos servidores físicos distintos.
 
-Antes de activar la política hace falta un directorio para las claves, con permisos correctos para el usuario `bind` (mismo tipo de detalle de permisos que vimos con AppArmor en el módulo 3 — si usás una ruta fuera de `/etc/bind` o `/var/cache/bind`, hay que actualizar el perfil):
+Antes de activar la política hace falta un directorio para las claves, con permisos correctos para el usuario `bind` (mismo tipo de detalle de permisos que vimos con AppArmor en el módulo 3 — si usas una ruta fuera de `/etc/bind` o `/var/cache/bind`, hay que actualizar el perfil):
 
 ```
 $ sudo mkdir -p /etc/bind/keys/example.com
