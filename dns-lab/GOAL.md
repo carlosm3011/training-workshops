@@ -62,6 +62,16 @@ Chosen while planning and written into the issues; change them here first if nee
 - **`just destroy`** (#7) asks for confirmation (type `yes`; `yes=true` skips it), then backs up (`skip_backup=true` skips it) and removes containers, networks and all of `state/` but `backups/`; it keeps the images unless `images=true`. It asks before backing up, so a "no" leaves no stray backup.
 - **Credentials:** `just init` generates one password per group plus an instructor password, stored on the host in `state/credentials` (mode 600).
 
+## Scenarios (M1)
+
+Agreed on 2026-11-30, milestone **M1-Lab-Scenarios** (#53–#61).
+
+- **A scenario is a guide plus a starting state.** Each one prepares what it doesn't teach (e.g. "zone signing" starts with primary, secondaries and TSIG working). The first ones: secure zone transfers with TSIG (#59), zone signing and the DS (#60), the full hidden signer roadmap (#61).
+- **Starting states are scripted:** shell run by `just` recipes, and by the web page through the same code. Deterministic, with no manual or LLM steps.
+- **Choosing:** the instructor picks the scenario at `init`, and can switch later by recipe or from the web page. One scenario for the whole lab at a time, not per group.
+- **Students see only the active scenario's guide.** Guides are book chapters (single source, also in the PDF), rendered into the page as today.
+- **Format** (#53): one directory per scenario under `scenarios/`, with `scenario.env` (title, description, book chapter, order; parsed, never run, so the web app reads it the same way), `setup.sh` run on each node with the group's and node's names and addresses in the environment, and an optional `lab.sh` printing the group's starting NS/glue/DS records in `lab.`. `blank`, the nodes as `init` leaves them, is the default. `scenarios/catalog.sh` checks and lists them (`just scenarios`). See [scenarios/README.md](scenarios/README.md).
+
 ## Out of scope for M0
 
 - Authoritative software other than BIND.
@@ -71,7 +81,7 @@ Chosen while planning and written into the issues; change them here first if nee
 
 ## How we work
 
-- Plans and progress are tracked on GitHub with `gh`, in milestone **M0-Initial-Lab** (issues #1–#12).
+- Plans and progress are tracked on GitHub with `gh`, in milestones **M0-Initial-Lab** (issues #1–#12) and **M1-Lab-Scenarios** (#53–#61).
 - Ideas for later go to milestone **Backlog** as issues, unscheduled until a later milestone picks them up.
 - Every issue has acceptance criteria.
 - Issues are closed only with Carlos's OK.

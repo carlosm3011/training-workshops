@@ -206,6 +206,15 @@ cert:
     @echo "{{state}}/caddy/cert.pem"
     @openssl x509 -in "{{state}}/caddy/cert.pem" -noout -ext subjectAltName -enddate -fingerprint -sha256 | sed '/^X509v3/d; s/^ *//'
 
+# List the lab scenarios (#53): name, title and book chapter, then the description. Fails if the catalog has a problem.
+scenarios:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    list=$(scenarios/catalog.sh)
+    while IFS=$'\t' read -r name order title description chapter; do
+        printf '%-16s %s  (%s)\n%-16s %s\n' "$name" "$title" "$chapter" "" "$description"
+    done <<<"$list"
+
 # Print the web page's group and instructor passwords.
 credentials:
     @[ -r "{{state}}/credentials" ] && cat "{{state}}/credentials" \
@@ -216,6 +225,48 @@ build:
     docker build -t {{node_image}} images/node
     docker build -t {{master_image}} images/master
     docker build -t {{web_image}} {{web_build}}
+
+# Check the scenario catalog's validation (#53) on broken copies of it; needs no lab.
+test-catalog:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ok() { echo "ok   $*"; }
+    fail() { echo "FAIL $*" >&2; exit 1; }
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    book=$(cd ../dns-dnssec-for-operators && pwd)
+    first=$(scenarios/catalog.sh | head -1 | cut -f1)
+    [ "$first" = blank ] && ok "the real catalog passes; blank comes first" || fail "real catalog: $first"
+    # case NAME WANT: a fresh copy of the catalog in $tmp/NAME, changed by the caller,
+    # must fail with a message containing WANT.
+    fresh() { rm -rf "$tmp/$1"; cp -R scenarios "$tmp/$1"; echo "$tmp/$1"; }
+    expect() {
+        local out; if out=$(scenarios/catalog.sh "$tmp/$1" "$book" 2>&1); then fail "$1: accepted"; fi
+        [[ $out == *"$2"* ]] && ok "$1: refused ($2)" || fail "$1: wanted '$2', got: $out"
+    }
+    good=('TITLE="T"' 'DESCRIPTION="D"' 'CHAPTER="08-Guia-del-Laboratorio.md"' 'ORDER="5"')
+    mk() { mkdir -p "$1"; printf '%s\n' "${good[@]}" > "$1/scenario.env"; printf '#!/usr/bin/env bash\n' > "$1/setup.sh"; }
+
+    d=$(fresh valid); mk "$d/extra"
+    [ "$(scenarios/catalog.sh "$d" "$book" | cut -f1 | tr '\n' ' ')" = "blank extra " ] && ok "a well-formed new scenario is listed after blank" || fail "valid extra"
+    d=$(fresh badname); mk "$d/Bad_Name"; expect badname "invalid scenario name"
+    d=$(fresh noenv); mk "$d/x"; rm "$d/x/scenario.env"; expect noenv "x: no scenario.env"
+    d=$(fresh nosetup); mk "$d/x"; rm "$d/x/setup.sh"; expect nosetup "x: no setup.sh"
+    d=$(fresh missing); mk "$d/x"; grep -v ORDER "$d/x/scenario.env" > "$d/x/e"; mv "$d/x/e" "$d/x/scenario.env"; expect missing "ORDER missing or empty"
+    d=$(fresh unknown); mk "$d/x"; echo 'AUTHOR="me"' >> "$d/x/scenario.env"; expect unknown "unknown key AUTHOR"
+    d=$(fresh twice); mk "$d/x"; echo 'TITLE="again"' >> "$d/x/scenario.env"; expect twice "TITLE set twice"
+    d=$(fresh unquoted); mk "$d/x"; echo 'TITLE=plain' >> "$d/x/scenario.env"; expect unquoted 'not KEY="value"'
+    d=$(fresh order); mk "$d/x"; sed -i.bak 's/ORDER="5"/ORDER="five"/' "$d/x/scenario.env"; expect order "ORDER is not a number"
+    d=$(fresh chapter); mk "$d/x"; sed -i.bak 's/08-Guia/99-Nope/' "$d/x/scenario.env"; expect chapter "CHAPTER 99-Nope-del-Laboratorio.md not found"
+    d=$(fresh chapname); mk "$d/x"; sed -i.bak 's|08-Guia-del-Laboratorio.md|../README.md|' "$d/x/scenario.env"; expect chapname "not a book chapter file name"
+    d=$(fresh syntax); mk "$d/x"; echo 'if then' >> "$d/x/setup.sh"; expect syntax "setup.sh: bash syntax error"
+    d=$(fresh noblank); rm -rf "$d/blank"; expect noblank "the default scenario is missing"
+    d=$(fresh several); mk "$d/x"; mk "$d/y"; rm "$d/x/setup.sh"; echo 'X="1"' >> "$d/y/scenario.env"
+    out=$(scenarios/catalog.sh "$d" "$book" 2>&1 || true)
+    [[ $out == *"x: no setup.sh"* && $out == *"y: scenario.env line 5: unknown key X"* ]] && ok "every problem is reported, not just the first" || fail "several: $out"
+    d=$(fresh literal); mk "$d/x"; sed -i.bak "s|TITLE=\"T\"|TITLE=\"\$(touch $tmp/ran) \$HOME\"|" "$d/x/scenario.env"
+    title=$(scenarios/catalog.sh "$d" "$book" | awk -F'\t' '$1 == "x" { print $3 }')
+    [ ! -e "$tmp/ran" ] && [ "$title" = "\$(touch $tmp/ran) \$HOME" ] && ok "scenario.env is parsed, never run: \$(…) and \$HOME stay literal" || fail "literal: '$title'"
+    echo "all catalog checks passed"
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
