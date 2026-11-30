@@ -58,11 +58,13 @@ Es la misma lógica que DNSSEC, a otra escala: confías en una clave porque la c
 
 Ingresa con tu usuario y contraseña. La sesión dura 12 horas; **Salir** la cierra.
 
-- La tabla muestra tus tres nodos: **Nodo**, **Estado**, **IPv4**, **IPv6** y **Activo hace**. Se actualiza sola cada dos segundos.
+La página tiene dos pestañas: **Nodos**, la que se abre primero, y **Registrador**.
+
+- En **Nodos**, la tabla muestra tus tres nodos: **Nodo**, **Estado**, **IPv4**, **IPv6** y **Activo hace**. Se actualiza sola cada dos segundos.
 - **Iniciar**, **Detener** y **Reiniciar** actúan sobre el container completo, como encender, apagar o reiniciar el servidor. Sirven para recuperar un nodo que quedó mal. Para que BIND tome un cambio de configuración no hacen falta: usa `rndc reload` o `systemctl restart bind9` dentro del nodo.
 - **Clic en el nombre de un nodo** abre una terminal en una pestaña nueva: una shell de `root` en ese nodo. Puedes abrir varias a la vez, una por nodo.
 - **Guía**, arriba a la derecha, abre esta guía en una pestaña nueva, con los nombres y las direcciones de tu grupo ya puestos. Los bloques de comandos tienen un botón **Copiar comandos**, que copia solo los comandos, sin el `#` del prompt ni la salida.
-- **`groupNN.lab.` en `lab.`** es el panel de "registrador" de tu zona, con dos partes: **Servidores de nombres**, los NS y el glue con que `lab.` delega tu zona (lo usas en el módulo 6), y **DS**, para publicar y quitar los DS de tu zona (lo usas en el módulo 4).
+- La pestaña **Registrador** es el panel de "registrador" de tu zona en `lab.`, con dos partes: **Servidores de nombres**, los NS y el glue con que `lab.` delega tu zona (lo usas en el módulo 6), y **DS**, para publicar y quitar los DS de tu zona (lo usas en el módulo 4).
 
 Dos cosas a tener en cuenta con las terminales:
 
@@ -82,7 +84,7 @@ Los nodos son Ubuntu 24.04 con BIND 9.18 y systemd, igual que los servidores del
 | Instalar BIND (`apt install bind9 …`) | Ya está instalado y corriendo, con la configuración de Ubuntu sin tocar. `rndc` ya funciona en cada nodo. |
 | Archivo de zona en `/etc/bind/db.example.com` | En `/var/lib/bind/db.groupNN.lab`. Con firma inline (módulo 4), `named` escribe archivos junto al de la zona (`.signed`, `.jnl`), y no puede escribir en `/etc/bind`: falla con `permission denied`. `/var/lib/bind` es el directorio que Ubuntu prevé para eso. |
 | AppArmor | No está activo dentro de los containers; los errores de AppArmor del módulo 3 no aparecen. |
-| Delegación y glue en el padre | Ya están hechos para `ns0`, `ns1` y `ns2`. Los cambias, y publicas el DS, en el panel de registrador de la página. |
+| Delegación y glue en el padre | Ya están hechos para `ns0`, `ns1` y `ns2`. Los cambias, y publicas el DS, en la pestaña **Registrador** de la página. |
 | `rndc reload example.com` tras activar la política | `rndc reconfig`: un cambio en `named.conf.local` no se aplica recargando solo la zona. |
 | `rndc signing -list` | `rndc dnssec -status groupNN.lab` (con `dnssec-policy`, BIND rechaza `signing -list`). |
 | `dnssec-verify … example.com.signed` | `rndc sync` primero y `-I raw` (ver el módulo 4, más abajo). |
@@ -344,7 +346,7 @@ groupNN.lab. IN DS 54915 13 2 A94C3B1F…
 
 (El key tag, `54915` en el ejemplo, es distinto en cada grupo.)
 
-En la página del laboratorio, en la parte **DS** del panel de registrador, pega esa línea completa y presiona **Publicar DS**. El panel funciona como el de un registrador: revisa que el DS sea para tu zona y que el digest tenga el formato correcto, lo publica en `lab.` y lo muestra en la tabla. Compruébalo con DNS:
+En la página del laboratorio, en la parte **DS** de la pestaña **Registrador**, pega esa línea completa y presiona **Publicar DS**. El panel funciona como el de un registrador: revisa que el DS sea para tu zona y que el digest tenga el formato correcto, lo publica en `lab.` y lo muestra en la tabla. Compruébalo con DNS:
 
 ```
 # dig +norec @10.53.0.1 groupNN.lab DS
@@ -550,8 +552,8 @@ La validación no cambió: el DS en `lab.` sigue apuntando a la misma KSK, que n
 | Abrir una terminal | Página del laboratorio | Clic en el nombre del nodo |
 | Recargar BIND | En el nodo | `named-checkconf && rndc reload` |
 | Recuperar un nodo | Página del laboratorio | **Reiniciar** |
-| Publicar o quitar el DS | Página, panel de registrador, **DS** | Pegar la salida de `dnssec-dsfromkey`; **Quitar** |
-| Cambiar NS y glue en `lab.` | Página, panel de registrador, **Servidores de nombres** | Un servidor por línea, con sus direcciones; **Guardar delegación** |
+| Publicar o quitar el DS | Página, pestaña **Registrador**, **DS** | Pegar la salida de `dnssec-dsfromkey`; **Quitar** |
+| Cambiar NS y glue en `lab.` | Página, pestaña **Registrador**, **Servidores de nombres** | Un servidor por línea, con sus direcciones; **Guardar delegación** |
 | Ver el estado de las claves | `groupNN-0` | `rndc dnssec -status groupNN.lab` |
 | Validar de punta a punta | Cualquier nodo | `delv-lab @10.53.0.1 nombre.groupNN.lab A` |
 | Ver la cadena de confianza | Cualquier nodo | `delv-lab … +vtrace` |

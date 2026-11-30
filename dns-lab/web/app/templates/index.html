@@ -7,6 +7,12 @@
 </div>
 {% endblock %}
 {% block main %}
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" id="tab-nodos" aria-controls="nodos" aria-selected="true">Nodos</button>
+  <button type="button" role="tab" id="tab-registrador" aria-controls="registrar" aria-selected="false">Registrador</button>
+</nav>
+
+<section id="nodos" role="tabpanel" aria-labelledby="tab-nodos">
 <p class="hint">
   Haz clic en el nombre de un nodo para abrir una terminal en una pestaña nueva.
   Después de cambiar la configuración, usa <code>rndc reload</code> o
@@ -20,8 +26,9 @@
   <tbody><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody>
 </table>
 <p id="message" class="error" hidden></p>
+</section>
 
-<section id="registrar" data-groups="{{ groups | join(' ') }}">
+<section id="registrar" role="tabpanel" aria-labelledby="tab-registrador" data-groups="{{ groups | join(' ') }}" hidden>
   <h2>
     {% if groups | length > 1 %}
     <select id="reg-group" aria-label="Grupo">
@@ -81,4 +88,5 @@
 <script src="/static/app.js"></script>
 <script src="/static/ds.js"></script>
 <script src="/static/delegation.js"></script>
+<script src="/static/tabs.js"></script>
 {% endblock %}

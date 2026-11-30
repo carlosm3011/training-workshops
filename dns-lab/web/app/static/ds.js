@@ -89,4 +89,4 @@ if (regGroupSel) {
   });
 }
 
-dsLoad();
+// tabs.js loads the list when the Registrador tab opens.
