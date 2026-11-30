@@ -4,7 +4,7 @@ A scenario is one lab session: a guide (a chapter of the course book) and the st
 
 `blank` is the default: the nodes as `just init` leaves them (BIND installed and running, no zones) and `lab.` delegating each group's zone to `ns0`–`ns2` with glue.
 
-Starting states are made only by these scripts, run by `just` (#54) and by the web page through the same code (#57). Nothing about them is done by hand.
+Starting states are made only by these scripts. `apply.sh` is the one piece of code that runs them (#54): the `just` recipes call it, and the web page will too (#57). Nothing about them is done by hand.
 
 ## Files
 
@@ -76,6 +76,20 @@ group03.lab. DS 12345 13 2 3F8A…
 ```
 
 `just` replaces the group's NS, glue and DS records in `lab.` with exactly these (#54). It may read from the group's nodes with `docker exec`, for example to get a DS with `dnssec-dsfromkey` on the signer. Without `lab.sh`, a group starts with the default delegation, `ns0`–`ns2` with A and AAAA glue and no DS.
+
+## Provisioning: apply.sh
+
+```sh
+scenarios/apply.sh [--no-reset] SCENARIO group01 group02 …
+```
+
+For each group, in parallel:
+
+1. **Reset** its three nodes, in the container: stop named, empty `/etc/bind`, `/var/cache/bind` and `/var/lib/bind`, put the image's stock files back (`dnslab-seed`) keeping the node's rndc key, start named. A stopped node is started first. `--no-reset` skips this, for nodes `init` has just created.
+2. Run `setup.sh` on nodes 0, 1 and 2, in that order (so a primary on node 0 exists before its secondaries).
+3. **Replace the group's records in `lab.`**: delete its NS and DS and every A/AAAA name below its zone (found by a transfer of `lab.` on the master's loopback, so leftovers go too), add `lab.sh`'s records or the default delegation, with `lab.`'s TTL (60 s), in one `nsupdate` with the web page's key. Then `rndc flushtree` the zone from the resolver.
+
+It prints `groupNN: SCENARIO` per group. On a failure it names the group and node, carries on with the other groups, and exits 1. It needs bash and the docker CLI; it doesn't know about backups or `state/scenario`, which are the recipes' job (`init`, `scenario-apply`, `scenario-reset`; see the dns-lab README). `DNSLAB_SCENARIOS` points it at another catalog, for the tests.
 
 ## Checking the catalog
 
