@@ -81,6 +81,8 @@ just scenario=tsig groups=6 init            # a new lab, every group at tsig's s
 just scenario                               # the active scenario
 just scenario=signing scenario-apply        # switch: asks for the name, backs up, then puts every group at signing's start
 just group=3 scenario-reset                 # back up, then put group03 back at the active scenario's start
+just group=3 scenario-check                 # has group03 reached the end of the guide? (phase=start: is it at the start?)
+just group=3 scenario-solve                 # bring group03 to the end, as the guide does (a demo, or to catch a group up)
 ```
 
 - **Switching replaces every group's work**: each node's BIND configuration (`/etc/bind`), zones and keys (`/var/lib/bind`, `/var/cache/bind`) are emptied, put back to the image's, and the scenario's `setup.sh` runs; each group's NS, glue and DS in `lab.` become the scenario's. The backup taken first is the way back (`just restore`). `yes=true` skips the question.
@@ -145,6 +147,8 @@ just init           # create a new environment (scenario=NAME: start every group
 just scenario       # print the active scenario
 just scenario-apply # switch to scenario=NAME: ask, back up, put every group at its start (yes=true: don't ask)
 just scenario-reset # back up, put group=NN back at the active scenario's start
+just scenario-check # check whether group=NN reached the active scenario's end (phase=start: its start)
+just scenario-solve # bring group=NN to the active scenario's end, as its guide does
 just credentials    # print the web page's passwords
 just cert           # print the web page's certificate: path, expiry, SHA-256 fingerprint
 just scenarios      # list the lab scenarios (see scenarios/README.md); fails if the catalog has a problem
@@ -154,6 +158,7 @@ just destroy        # ask, back up, then remove the environment completely
 just build          # build the lab images
 just test-catalog   # check the scenario catalog's validation on broken copies; needs no lab
 just test-provision # bring up master + 2 groups, provision test scenarios: reset, setup, lab. records, isolation, idempotency, failures; tear down
+just test-scenarios # every scenario end to end on master + 2 groups: apply, check start, solve, check end, reset; tear down
 just test-node      # boot a throwaway node and check it
 just test-net       # bring up master + 2 groups, check addressing and routing, tear down
 just test-master    # bring up master + group01, check lab., the resolver and DS publishing, tear down

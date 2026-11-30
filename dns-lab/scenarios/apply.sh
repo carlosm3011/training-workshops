@@ -21,8 +21,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 dir=${DNSLAB_SCENARIOS:-$here}
-master=dnslab-master
-ttl=60  # lab.'s TTL, as the web page uses
+. "$here/lib.sh"
 reset=true
 if [ "${1:-}" = --no-reset ]; then reset=false; shift; fi
 [ $# -ge 2 ] || { echo "usage: apply.sh [--no-reset] SCENARIO GROUP..." >&2; exit 2; }
@@ -36,7 +35,7 @@ for grp in "$@"; do
         docker container inspect "$grp-$n" >/dev/null 2>&1 || { echo "$grp-$n: no such container" >&2; exit 1; }
     done
 done
-[ "$(docker inspect -f '{{.State.Running}}' $master 2>/dev/null)" = true ] || { echo "$master is not running" >&2; exit 1; }
+[ "$(docker inspect -f '{{.State.Running}}' $MASTER 2>/dev/null)" = true ] || { echo "$MASTER is not running" >&2; exit 1; }
 
 # Runs inside a node: back to the image's BIND files, same rndc key.
 reset_node='
@@ -52,22 +51,8 @@ for _ in $(seq 40); do rndc status >/dev/null 2>&1 && exit 0; sleep 0.25; done
 echo "named did not come back" >&2; exit 1
 '
 
-# The variables setup.sh and lab.sh get (scenarios/README.md).
-group_env() {
-    local grp=$1 g=$((10#${1#group}))
-    echo "GROUP=$grp" "NN=${grp#group}" "G=$g" "ZONE=$grp.lab" "MASTER4=10.53.0.1" "MASTER6=fd53::1"
-    for n in 0 1 2; do echo "NODE${n}_IPV4=10.53.$g.$((10 + n))" "NODE${n}_IPV6=fd53::$g:$((10 + n))"; done
-}
-
-# Every A/AAAA name below the group's zone in lab. now (glue, current or
-# left over), from a transfer of lab. on the master's loopback.
-names_below() {
-    docker exec $master dig +norec @127.0.0.1 lab. AXFR \
-        | awk -v z=".$1." '($4 == "A" || $4 == "AAAA") { n = tolower($1); if (substr(n, length(n) - length(z) + 1) == z) print n }' | sort -u
-}
-
 provision() {
-    local grp=$1 zone=$1.lab g=$((10#${1#group})) n
+    local grp=$1 g=$((10#${1#group})) n
     local -a env; read -ra env <<<"$(group_env "$grp" | tr '\n' ' ')"
     if $reset; then
         for n in 0 1 2; do
@@ -88,45 +73,14 @@ provision() {
             || { echo "$grp-$n: $scenario/setup.sh failed" >&2; return 1; }
     done
 
+    group_vars "$grp"
     local records
     if [ -f "$dir/$scenario/lab.sh" ]; then
-        records=$(env "${env[@]}" bash "$dir/$scenario/lab.sh") || { echo "$grp: $scenario/lab.sh failed" >&2; return 1; }
+        records=$(bash "$dir/$scenario/lab.sh") || { echo "$grp: $scenario/lab.sh failed" >&2; return 1; }
     else
-        records=$(for n in 0 1 2; do
-            echo "$zone. NS ns$n.$zone."
-            echo "ns$n.$zone. A 10.53.$g.$((10 + n))"
-            echo "ns$n.$zone. AAAA fd53::$g:$((10 + n))"
-        done)
+        records=$(lab_default)
     fi
-    # Only NS and DS at the zone, A and AAAA below it: what lab.'s
-    # update-policy grants the group, and what the page manages.
-    local script="server 127.0.0.1
-zone lab.
-update delete $zone. IN NS
-update delete $zone. IN DS
-" owner type rest name
-    local below; below=$(names_below "$zone") || { echo "$grp: can't read lab. on $master" >&2; return 1; }
-    for name in $below; do
-        script+="update delete $name IN A
-update delete $name IN AAAA
-"
-    done
-    while read -r owner type rest; do
-        [ -n "$owner" ] || continue
-        owner=$(tr 'A-Z' 'a-z' <<<"$owner")
-        case $type in
-            NS|DS) [ "$owner" = "$zone." ] || { echo "$grp: lab.sh: $type must be at $zone.: $owner" >&2; return 1; } ;;
-            A|AAAA) [[ $owner == *".$zone." ]] || { echo "$grp: lab.sh: $type must be below $zone.: $owner" >&2; return 1; } ;;
-            *) echo "$grp: lab.sh: only NS, DS, A and AAAA: $owner $type $rest" >&2; return 1 ;;
-        esac
-        script+="update add $owner $ttl IN $type $rest
-"
-    done <<<"$records"
-    script+="send
-"
-    docker exec -i $master nsupdate -k /etc/bind/dnslab-webapp.key <<<"$script" \
-        || { echo "$grp: updating lab. failed" >&2; return 1; }
-    docker exec $master rndc flushtree "$zone." resolver >/dev/null 2>&1 || true
+    lab_set <<<"$records" || return 1
     echo "$grp: $scenario"
 }
 
