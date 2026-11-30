@@ -17,6 +17,8 @@ host := env("DNSLAB_HOST", "kobe.labs.lacnic.net")
 # scenario-apply switches to. scenario-reset takes the group (3, 03 or group03).
 scenario := "blank"
 group := ""
+# scenario-check checks a group's start or end (#55).
+phase := "end"
 # destroy's options: don't back up first, don't ask, also remove the images.
 # scenario-apply also takes yes=true.
 skip_backup := "false"
@@ -257,15 +259,42 @@ scenario-reset: _check
     #!/usr/bin/env bash
     set -euo pipefail
     [ -r "{{state}}/env" ] || { echo "No environment: run 'just init' first." >&2; exit 1; }
-    . "{{state}}/env"
-    g=$(sed -E 's/^group//' <<<"{{group}}")
-    [[ $g =~ ^[0-9]+$ ]] && (( 10#$g >= 1 && 10#$g <= DNSLAB_GROUPS )) \
-        || { echo "group must be a group number from 1 to $DNSLAB_GROUPS (3, 03 or group03), got '{{group}}'" >&2; exit 1; }
-    grp=$(printf 'group%02d' $((10#$g)))
+    grp=$(just group={{group}} _group)
     active=$(cat "{{state}}/scenario" 2>/dev/null || echo blank)
     just backup
     scenarios/apply.sh "$active" "$grp"
     echo "$grp is back at the start of scenario $active"
+
+# Bring one group to the active scenario's end state, as the guide does: a demo, or to catch a group up (group=NN).
+scenario-solve: _check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    grp=$(just group={{group}} _group)
+    active=$(cat "{{state}}/scenario" 2>/dev/null || echo blank)
+    scenarios/run.sh solve "$active" "$grp"
+    echo "$grp: solved scenario $active"
+
+# Check whether a group has reached the active scenario's end (phase=end, default) or is at its start (phase=start) (group=NN).
+scenario-check: _check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "{{phase}}" =~ ^(start|end)$ ]] || { echo "phase must be start or end, got '{{phase}}'" >&2; exit 1; }
+    grp=$(just group={{group}} _group)
+    active=$(cat "{{state}}/scenario" 2>/dev/null || echo blank)
+    if scenarios/run.sh check-{{phase}} "$active" "$grp"; then echo "$grp is at the {{phase}} of scenario $active"
+    else echo "$grp is not at the {{phase}} of scenario $active" >&2; exit 1; fi
+
+# The group named by group= (3, 03 or group03) as groupNN, checked against the environment.
+[private]
+_group:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -r "{{state}}/env" ] || { echo "No environment: run 'just init' first." >&2; exit 1; }
+    . "{{state}}/env"
+    g=$(sed -E 's/^group//' <<<"{{group}}")
+    [[ $g =~ ^[0-9]+$ ]] && (( 10#$g >= 1 && 10#$g <= DNSLAB_GROUPS )) \
+        || { echo "group must be a group number from 1 to $DNSLAB_GROUPS (3, 03 or group03), got '{{group}}'" >&2; exit 1; }
+    printf 'group%02d\n' $((10#$g))
 
 # Print the web page's group and instructor passwords.
 credentials:
@@ -449,6 +478,88 @@ test-provision: build
         && [ "$(docker exec group01-0 grep -c '^zone' /etc/bind/named.conf.local || true)" = 0 ] \
         && ok "back to blank: the default delegation, no zones" || fail "back to blank: $(referral group01)"
     echo "all provisioning checks passed"
+
+# Every scenario end to end on a 2-group lab (#55): apply, check start, solve group01, check end, group02 untouched, reset, check start; tear down.
+test-scenarios: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{state}}/test"
+    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    if docker network inspect {{network}} >/dev/null 2>&1 || docker container inspect {{master_name}} >/dev/null 2>&1; then
+        echo "A {{network}} environment already exists on this host; test-scenarios needs it absent." >&2; exit 1
+    fi
+    tmp=$(mktemp -d)
+    cleanup() {
+        docker rm -f {{master_name}} "${nodes[@]}" >/dev/null 2>&1 || true
+        docker network rm {{network}} {{uplink}} {{front}} >/dev/null 2>&1 || true
+        sudo rm -rf "$root" "$tmp"
+    }
+    trap cleanup EXIT
+    ok() { echo "ok   $*"; }
+    fail() { echo "FAIL $*" >&2; exit 1; }
+
+    # Every real scenario needs both scripts. Checked on the real catalog and,
+    # to show the check bites, on a copy with one missing.
+    unscripted() { for s in $(scenarios/catalog.sh "$1" | cut -f1); do for f in solve.sh check.sh; do [ -f "$1/$s/$f" ] || echo "$s/$f"; done; done; }
+    missing=$(unscripted scenarios)
+    [ -z "$missing" ] || fail "scenarios without their scripts: $missing"
+    cp -R scenarios "$tmp/nocheck"; rm "$tmp/nocheck/blank/check.sh"
+    [ "$(unscripted "$tmp/nocheck")" = blank/check.sh ] && ok "every scenario has solve.sh and check.sh (and a missing one is caught)" || fail "unscripted"
+
+    cleanup; mkdir -p "$tmp"
+    just _network
+    just groups=2 _master "$root"
+    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for c in "${nodes[@]}"; do just _wait "$c"; done
+
+    # The real catalog, plus selftest: a scenario whose end differs from its
+    # start, to show that check.sh end fails until solve.sh has run.
+    export DNSLAB_SCENARIOS="$tmp/scenarios"
+    cp -R scenarios "$DNSLAB_SCENARIOS"
+    mkdir "$DNSLAB_SCENARIOS/selftest"
+    printf '%s\n' 'TITLE="selftest"' 'DESCRIPTION="test-scenarios only"' 'CHAPTER="08-Guia-del-Laboratorio.md"' 'ORDER="999"' > "$DNSLAB_SCENARIOS/selftest/scenario.env"
+    echo ':' > "$DNSLAB_SCENARIOS/selftest/setup.sh"
+    cat > "$DNSLAB_SCENARIOS/selftest/solve.sh" <<'EOF'
+    node_sh 0 <<SH
+    echo 'zone "$ZONE" { type primary; file "/var/lib/bind/db.$ZONE"; };' >> /etc/bind/named.conf.local
+    printf '\$TTL 60\n@ SOA ns0 hostmaster 1 300 60 86400 60\n@ NS ns0\nns0 A $NODE0_IPV4\nselftest TXT "$GROUP"\n' > /var/lib/bind/db.$ZONE
+    chown bind:bind /var/lib/bind/db.$ZONE
+    rndc reconfig
+    SH
+    EOF
+    cat > "$DNSLAB_SCENARIOS/selftest/check.sh" <<'EOF'
+    txt() { [ "$(node 0 dig +short +norec @127.0.0.1 "selftest.$ZONE." TXT)" = "\"$GROUP\"" ]; }
+    case $1 in
+        start) check_not "$GROUP-0 doesn't serve $ZONE" node 0 rndc zonestatus "$ZONE" ;;
+        end) check "$GROUP-0 serves selftest.$ZONE TXT" retry 10 txt ;;
+    esac
+    EOF
+
+    run() { scenarios/run.sh "$@" > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; return 1; }; }
+    for s in $(scenarios/catalog.sh "$DNSLAB_SCENARIOS" | cut -f1); do
+        t0=$(date +%s)
+        scenarios/apply.sh "$s" group01 group02 >/dev/null || fail "$s: apply"
+        run check-start "$s" group01 && run check-start "$s" group02 || fail "$s: check start after apply"
+        if [ "$s" = selftest ]; then
+            if run check-end "$s" group01 2>/dev/null; then fail "selftest: check end passed before solve"; fi
+            ok "selftest: check end fails before solve, so checks aren't vacuous"
+        fi
+        run solve "$s" group01 || fail "$s: solve group01"
+        run check-end "$s" group01 || fail "$s: check end after solve"
+        run check-start "$s" group02 || fail "$s: group02 not at its start after group01's solve"
+        scenarios/apply.sh "$s" group01 >/dev/null || fail "$s: reset group01"
+        run check-start "$s" group01 || fail "$s: check start after reset"
+        ok "$s: apply, check start, solve group01, check end, group02 untouched, reset group01, check start ($(( $(date +%s) - t0 )) s)"
+    done
+
+    msg=$(scenarios/run.sh check-end nope group01 2>&1) && fail "run.sh took an unknown scenario"
+    [[ $msg == *"no scenario 'nope'"* ]] || fail "nope: $msg"
+    rm "$DNSLAB_SCENARIOS/selftest/solve.sh"
+    msg=$(scenarios/run.sh solve selftest group01 2>&1) && fail "run.sh ran a missing solve.sh"
+    [[ $msg == *"scenario selftest has no solve.sh"* ]] || fail "no solve.sh: $msg"
+    msg=$(scenarios/run.sh fix selftest group01 2>&1) && fail "run.sh took an unknown step"
+    [[ $msg == *"unknown step: fix"* ]] && ok "run.sh refuses unknown scenarios, missing scripts and unknown steps" || fail "step: $msg"
+    echo "all scenario checks passed"
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
@@ -988,6 +1099,15 @@ test-init: build
         && ok "scenario-reset group=2: a backup, then group02 reset" || fail "reset: $out"
     msg=$(just group=3 scenario-reset 2>&1) && fail "scenario-reset took group 3"
     [[ $msg == *"from 1 to 2"* ]] && [ "$(new | wc -l)" = 2 ] && ok "scenario-reset refuses a group outside the lab" || fail "group 3: $msg"
+    out=$(just group=1 scenario-check 2>&1) && [[ $out == *"group01 is at the end of scenario blank"* ]] \
+        && just group=02 phase=start scenario-check >/dev/null && just group=group01 scenario-solve | grep -q 'group01: solved scenario blank' \
+        && ok "scenario-check (end and phase=start) and scenario-solve work on the real lab" || fail "check/solve: $out"
+    msg=$(just group=1 phase=middle scenario-check 2>&1) && fail "scenario-check took phase=middle"
+    [[ $msg == *"phase must be start or end"* ]] || fail "phase: $msg"
+    docker exec group01-1 sh -c 'echo "zone \"x.example\" { type primary; file \"/etc/bind/db.empty\"; };" >> /etc/bind/named.conf.local'
+    msg=$(just group=1 scenario-check 2>&1) && fail "scenario-check passed with a zone on group01-1"
+    [[ $msg == *"FAIL group01: group01-1: no zone in named.conf.local"* && $msg == *"group01 is not at the end of scenario blank"* ]] \
+        && ok "scenario-check reports what's wrong and exits non-zero" || fail "check failure: $msg"
     echo "all init checks passed"
 
 # Run init with 2 groups, sign group01.lab., back up, tear down, init and restore; check it validates again.
