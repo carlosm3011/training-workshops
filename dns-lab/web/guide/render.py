@@ -6,9 +6,9 @@ The source is the book chapter (dns-dnssec-for-operators/08-Guia-del-
 Laboratorio.md), so the page and the book never disagree. It's parsed as
 CommonMark plus tables, like Pandoc reads it for the book (code blocks
 indented 3 spaces inside a numbered list stay in the list). The output is
-an HTML fragment with the groupNN/G placeholders still in it: a table of
-contents (<nav>) and the guide (<article>). The app fills in a group with
-guide.personalize(). The build fails if the chapter changed in a way the
+an HTML fragment with the groupNN/G placeholders still in it: the guide
+in an <article>, with a table of contents (<nav>) after the title. The
+app fills in a group with guide.personalize(). The build fails if the chapter changed in a way the
 page can't handle: no placeholder paragraph, or a placeholder that
 personalize() doesn't fill in.
 """
@@ -65,5 +65,8 @@ if left:
 if "```" in body:
     fail("a code fence wasn't parsed as one")
 
+# The table of contents goes right after the title.
+nav = f'<nav class="toc"><ul>\n{"".join(toc)}\n</ul></nav>\n'
+body = re.sub(r"(</h1>\n)", lambda m: m.group(1) + nav, body, count=1)
 with open(out, "w", encoding="utf-8") as f:
-    f.write(f'<nav class="toc"><ul>\n{"".join(toc)}\n</ul></nav>\n<article>\n{body}</article>\n')
+    f.write(f"<article>\n{body}</article>\n")

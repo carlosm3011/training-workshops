@@ -125,7 +125,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .who a:hover { text-decoration: underline; }
 .who select { font: inherit; }
 .guide { max-width: 52rem; margin: 0 auto; }
-.guide nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 1rem; }
+.guide nav.toc { margin: 1rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 1rem; }
 .guide nav.toc ul { margin: 0; padding-left: 1.2rem; }
 .guide nav.toc a, .guide article a { color: var(--accent); }
 .guide article h1 { font-size: 1.6rem; }
@@ -143,6 +143,6 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 }
 .guide pre code { font-size: inherit; }
 .guide pre.mermaid { text-align: center; }
-.guide pre button.copy { position: absolute; top: 0.35rem; right: 0.35rem; font-size: 0.75rem; padding: 0.1rem 0.5rem; opacity: 0.85; }
+.guide pre button.copy { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; position: absolute; top: 0.35rem; right: 0.35rem; font-size: 0.75rem; padding: 0.1rem 0.5rem; opacity: 0.85; }
 .guide :not(pre) > code { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.25em; }
 .guide #placeholders { border-left: 3px solid var(--accent); padding-left: 0.75rem; }
