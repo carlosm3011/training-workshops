@@ -176,9 +176,11 @@ En pocos segundos los secundarios tienen el serial nuevo y el registro:
 
 En el log de un secundario (`journalctl -u named -f`, abierto antes de recargar) vas a ver el NOTIFY y la transferencia, normalmente IXFR. Si olvidas subir el serial, los secundarios reciben el NOTIFY pero no transfieren nada: para ellos la zona no cambió.
 
+En ese mismo log aparece también `refused notify from non-primary`, con la dirección del otro secundario. No es un error: un secundario que recibe una versión nueva también avisa a los demás servidores NS de la zona, y el otro secundario descarta ese aviso porque solo acepta NOTIFY de su primario.
+
 **AXFR sin clave.** Desde cualquier nodo, `dig @10.53.G.10 groupNN.lab AXFR` termina en `Transfer failed.`: el primario solo transfiere a quien presenta la clave. Prueba también contra uno de tus secundarios (`@10.53.G.11`), que tiene `allow-transfer { none; }`, y contra el primario de otro grupo.
 
-**AXFR con clave.** `dig -k /etc/bind/transfer-key.key @10.53.G.10 groupNN.lab AXFR` muestra la zona completa, del SOA al SOA. Al final, `dig` informa que la respuesta venía firmada con TSIG y que la firma verificó.
+**AXFR con clave.** `dig -k /etc/bind/transfer-key.key @10.53.G.10 groupNN.lab AXFR` muestra la zona completa, del SOA al SOA. La última línea antes del resumen es un registro `TSIG` con el nombre de la clave: la respuesta venía firmada, y `dig` verificó la firma con el mismo secreto (si no coincidiera, lo diría). En el log del primario, la transferencia aparece como `AXFR started: TSIG transfer-key`.
 
 **AXFR con otra clave.** Una clave con el mismo nombre pero otro secreto no sirve:
 
@@ -188,7 +190,7 @@ En el log de un secundario (`journalctl -u named -f`, abierto antes de recargar)
 # rm /tmp/otra.key
 ```
 
-La transferencia falla y el log del primario (`journalctl -u named --since "1 min ago"`) muestra el error de verificación de la firma TSIG. El nombre de la clave no alcanza: lo que autentica es el secreto.
+La transferencia falla: `dig` muestra `BADSIG` en el registro TSIG de la respuesta y termina en `Transfer failed.`, y el log del primario (`journalctl -u named --since "1 min ago"`) dice `tsig verify failure (BADSIG)`. El nombre de la clave no alcanza: lo que autentica es el secreto. Compáralo con el AXFR sin clave, que el log registra como `zone transfer … denied`.
 
 ## 7. Tu zona, vista desde afuera
 
