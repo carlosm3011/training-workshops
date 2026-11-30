@@ -40,7 +40,7 @@ just cert                  # the certificate's SHA-256 fingerprint
 
 ### Branding the login page
 
-The login page shows whatever is in `state/branding/` on the lab host (#50); with nothing there, it shows no logos and a default intro. The app reads it on every request, so changes show at once, with no restart. `destroy` keeps it, so a course's branding survives rebuilding the lab; backups don't include it.
+The login page shows whatever is in `state/branding/` on the lab host (#50). The web container's first start creates it with the defaults from `dns-lab/branding/`, the LACNIC logo (`10-lacnic.png`); from then on it's yours: add logos next to it, replace it, or empty the directory for no logos (it isn't seeded again while it exists). Without `title.txt` or `intro.txt` the page uses its default texts. The app reads it on every request, so changes show at once, with no restart. `destroy` keeps it, so a course's branding survives rebuilding the lab; backups don't include it.
 
 | File | Shown |
 |---|---|
@@ -53,6 +53,8 @@ mkdir -p state/branding
 cp ~/lacnic-logo.svg state/branding/10-lacnic.svg
 echo "DNS y DNSSEC para Operadores · LACNIC 46" > state/branding/title.txt
 ```
+
+Seeing the LACNIC logo again after deleting it: `cp branding/10-lacnic.png state/branding/`.
 
 A lab created before #50 has no `branding/` mount: recreate the web container to get it (`just build`, then `docker rm -f dnslab-web && just _web`).
 
@@ -229,6 +231,7 @@ images/node/    node image: Ubuntu 24.04, systemd, bind9 (see its README)
 images/master/  master image: NAT gateway, lab. zone, resolver (see its README)
 web/            web page: login, node list, controls, terminals, NS/glue and DS forms (see its README)
 caddy/          Caddyfile: HTTPS for the web page on ports 80 and 443
+branding/       the login page's default branding, copied to state/branding/ when that's created (the LACNIC logo)
 state/          generated per environment, gitignored:
   env                 the environment's group count and host, written by init
   nodes/<container>/  each node's bind mount (/etc/bind, /var/cache/bind, /var/lib/bind)
@@ -238,7 +241,7 @@ state/          generated per environment, gitignored:
   web/session-secret  signs the web page's session cookies
   caddy/              the web page's self-signed certificate and key, until #11
   backups/            tarballs from `just backup` (never removed by the recipes)
-  branding/           the login page's logos, title.txt and intro.txt (#50; kept by destroy, not backed up)
+  branding/           the login page's logos, title.txt and intro.txt (#50; seeded from branding/, kept by destroy, not backed up)
 ```
 
 Directories marked with an issue number are created by that issue.

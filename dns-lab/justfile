@@ -406,10 +406,13 @@ test-web: build
     names() { python3 -c 'import json, sys; print(" ".join(n["name"] for n in json.load(sys.stdin)["nodes"]))'; }
     state_of() { api "$1" GET /api/nodes | python3 -c 'import json, sys; print({n["name"]: n["status"] for n in json.load(sys.stdin)["nodes"]}[sys.argv[1]])' "$2"; }
 
-    # Login page (#50): large form, no branding until state/branding has some
+    # Login page (#50): large form; branding/ starts with the default LACNIC logo
     page=$(curl -s "$url/login")
-    grep -q 'id="show-password"' <<<"$page" && grep -q 'te los da el instructor' <<<"$page" && ! grep -q '/branding/' <<<"$page" \
-        && ok "login page: show-password button, default intro, no logos without branding" || fail "login page without branding"
+    grep -q 'id="show-password"' <<<"$page" && grep -q 'te los da el instructor' <<<"$page" \
+        && grep -q '<img src="/branding/10-lacnic.png" alt="lacnic">' <<<"$page" && cmp -s branding/10-lacnic.png "$root/branding/10-lacnic.png" \
+        && ok "login page: show-password button, default intro, the default LACNIC logo" || fail "login page defaults"
+    rm -f "$root/branding/"*
+    ! curl -s "$url/login" | grep -q '/branding/' && ok "with branding/ emptied, no logos" || fail "logo shown from an empty branding/"
     printf '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n' > "$root/branding/10-lacnic.svg"
     echo "DNS y DNSSEC para Operadores" > "$root/branding/title.txt"
     echo "Curso de prueba." > "$root/branding/intro.txt"
@@ -992,7 +995,9 @@ _credentials root=state:
 # with the Docker socket mounted.
 [private]
 _web root=state:
-    @mkdir -p "{{root}}/branding"
+    @# The login page's branding (#50): seeded with the defaults in branding/
+    @# (the LACNIC logo) when it doesn't exist yet; after that it's the instructor's.
+    @[ -d "{{root}}/branding" ] || { mkdir -p "{{root}}/branding" && cp branding/* "{{root}}/branding/"; }
     @docker run -d --name {{web_name}} --restart unless-stopped \
         --network {{front}} -p 127.0.0.1:{{web_port}}:8000 \
         -v /var/run/docker.sock:/var/run/docker.sock \
