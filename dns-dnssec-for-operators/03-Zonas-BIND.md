@@ -24,7 +24,7 @@ $ systemctl status bind9
      Active: active (running)
 ```
 
-Un detalle propio de Ubuntu: BIND corre bajo AppArmor con un perfil que restringe a qué directorios puede acceder `named` (por defecto `/etc/bind`, `/var/cache/bind`, `/var/lib/bind`). Si más adelante movés zonas a otra ruta, hay que actualizar el perfil (`/etc/apparmor.d/usr.sbin.named`) o vas a ver errores de permiso que no aparecen en `named.conf` sino en el log de AppArmor (`journalctl -k | grep apparmor`).
+Un detalle propio de Ubuntu: BIND corre bajo AppArmor con un perfil que restringe a qué directorios puede acceder `named` (por defecto `/etc/bind`, `/var/cache/bind`, `/var/lib/bind`). Si más adelante mueves zonas a otra ruta, hay que actualizar el perfil (`/etc/apparmor.d/usr.sbin.named`) o vas a ver errores de permiso que no aparecen en `named.conf` sino en el log de AppArmor (`journalctl -k | grep apparmor`).
 
 ## Repaso del layout de configuración en Ubuntu
 
@@ -63,14 +63,14 @@ include "/etc/bind/named.conf.local";
 include "/etc/bind/named.conf.default-zones";
 ```
 
-Si no declarás un bloque `controls` explícito en `named.conf.options`, `named` abre igual, por comportamiento por defecto, un canal de control en `127.0.0.1:953` usando esa clave. Por eso `rndc reload` local suele andar apenas instalado el paquete — pero "andar" acá tiene requisitos que no siempre están cubiertos:
+Si no declaras un bloque `controls` explícito en `named.conf.options`, `named` abre igual, por comportamiento por defecto, un canal de control en `127.0.0.1:953` usando esa clave. Por eso `rndc reload` local suele andar apenas instalado el paquete — pero "andar" acá tiene requisitos que no siempre están cubiertos:
 
 ```
 $ ls -l /etc/bind/rndc.key
 -rw-r----- 1 bind bind 77 ago  4 10:00 /etc/bind/rndc.key
 ```
 
-El archivo es legible solo por `root` y por el grupo `bind`. Si corrés `rndc` como un usuario normal sin `sudo`, va a fallar — y el mensaje de error no dice "permiso denegado", dice algo más genérico:
+El archivo es legible solo por `root` y por el grupo `bind`. Si corres `rndc` como un usuario normal sin `sudo`, va a fallar — y el mensaje de error no dice "permiso denegado", dice algo más genérico:
 
 ```
 $ rndc reload
@@ -238,7 +238,7 @@ zone "example.com" {
 
 (`primaries` es el nombre actual del bloque; en configuraciones antiguas aparece como `masters`, mismo significado.)
 
-**Los NS tienen que reflejar la topología real.** Fijate que `192.0.2.2` — la IP que le vamos a asignar al secundario — es la misma que ya le dimos a `ns2.example.com` en el archivo de zona del primario, al principio de este módulo. Eso no es casualidad: es el punto que hace que la alta disponibilidad primario/secundario funcione de verdad. Tener la zona sincronizada en el secundario no alcanza si nadie lo va a consultar — para eso, **tanto el primario como el secundario necesitan su propio registro NS, declarado en dos lugares**:
+**Los NS tienen que reflejar la topología real.** Fíjate que `192.0.2.2` — la IP que le vamos a asignar al secundario — es la misma que ya le dimos a `ns2.example.com` en el archivo de zona del primario, al principio de este módulo. Eso no es casualidad: es el punto que hace que la alta disponibilidad primario/secundario funcione de verdad. Tener la zona sincronizada en el secundario no alcanza si nadie lo va a consultar — para eso, **tanto el primario como el secundario necesitan su propio registro NS, declarado en dos lugares**:
 
 1. **En el archivo de zona** — ya lo tenemos: `NS ns1.example.com` y `NS ns2.example.com`, cada uno con su A correspondiente (`192.0.2.1` y `192.0.2.2`).
 2. **En la zona padre** (registrador/TLD, cubierto al final de este módulo) — tiene que delegar a los dos, no solo al primario. Si el padre delega solo a `ns1`, `ns2` puede estar perfectamente sincronizado y aun así ser irrelevante: los resolvers nunca lo van a descubrir, porque nunca lo van a preguntar por él.

@@ -72,13 +72,13 @@ bh = Inches(1.1)
 gap = Inches(0.4)
 x0 = Inches(0.4)
 by = Inches(1.5)
-add_box(s5, x0, by, bw, bh, "db.example.com\n(fuente sin firmar,\nla editás vos)", fill=DARK, size=12)
+add_box(s5, x0, by, bw, bh, "db.example.com\n(fuente sin firmar,\nla editas tú)", fill=DARK, size=12)
 add_arrow(s5, x0 + bw, by + bh // 2, x0 + bw + gap, by + bh // 2)
 add_box(s5, x0 + bw + gap, by, bw, bh, "copia firmada\n(gestionada por named)", fill=RED, size=12)
 add_arrow(s5, x0 + 2 * bw + gap, by + bh // 2, x0 + 2 * bw + 2 * gap, by + bh // 2)
 add_box(s5, x0 + 2 * (bw + gap), by, bw, bh, "Secundario\n(AXFR/IXFR, sin cambios)", fill=DARK, size=12)
 add_multiline_textbox(s5, Inches(0.4), Inches(3.0), Inches(9.2), Inches(0.9), [
-    "El archivo que editás a mano pasa a ser la fuente sin firmar; named mantiene",
+    "El archivo que editas a mano pasa a ser la fuente sin firmar; named mantiene",
     "por separado la copia firmada, y es esa la que se responde y se transfiere.",
 ], size=14, color=GRAY)
 add_code_block(s5, Inches(0.4), Inches(4.0), Inches(9.2), Inches(1.15), [

@@ -63,7 +63,7 @@ b4c4z1n8h3k2m9p0q7r5s3t1u8v6w4x2.example.com. 3600 IN NSEC3 1 0 0 - ( c9d7e5f3g1
 b4c4z1n8h3k2m9p0q7r5s3t1u8v6w4x2.example.com. 3600 IN RRSIG NSEC3 13 3 3600 ( ... )
 ```
 
-Compará ese `b4c4z1n8...` con el registro `example.com. NSEC www.example.com. ...` que vimos en el módulo 2: mismo propósito (probar la no-existencia de `nope.example.com` y delimitar qué nombres sí hay), pero acá nadie puede leer directamente qué nombre real corresponde a ese hash sin fuerza bruta.
+Compara ese `b4c4z1n8...` con el registro `example.com. NSEC www.example.com. ...` que vimos en el módulo 2: mismo propósito (probar la no-existencia de `nope.example.com` y delimitar qué nombres sí hay), pero acá nadie puede leer directamente qué nombre real corresponde a ese hash sin fuerza bruta.
 
 ## Mecánica completa de rollovers
 
@@ -193,7 +193,7 @@ $ sudo rndc dnssec -checkds -key 12345 published example.com    # el DS nuevo ya
 $ sudo rndc dnssec -checkds -key 54915 withdrawn example.com    # el DS viejo ya se retiró del padre
 ```
 
-Cada uno de estos comandos es, en esencia, la versión operable de un paso que en el módulo 4 hicimos "a ojo" (esperar y volver a correr `delv`) — acá se lo confirmás a KASP explícitamente para que el rollover avance al siguiente estado.
+Cada uno de estos comandos es, en esencia, la versión operable de un paso que en el módulo 4 hicimos "a ojo" (esperar y volver a correr `delv`) — acá se lo confirmas a KASP explícitamente para que el rollover avance al siguiente estado.
 
 ## Algorithm rollover
 
