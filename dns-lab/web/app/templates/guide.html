@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Guía · Laboratorio DNS{% endblock %}
+{% block header %}
+<div class="who">
+  {% if user == "instructor" %}
+  <form method="get" action="/guide" id="guide-group">
+    <select name="group" aria-label="Grupo">
+      <option value="">groupNN (plantilla)</option>
+      {% for g in groups %}<option value="{{ g }}"{% if g == group %} selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit">Ver</button></noscript>
+  </form>
+  {% endif %}
+  <span>{{ "Instructor" if user == "instructor" else user }}</span>
+</div>
+{% endblock %}
+{% block main %}
+<div class="guide">
+{{ guide }}
+</div>
+<script src="/static/vendor/mermaid.min.js"></script>
+<script src="/static/guide.js"></script>
+{% endblock %}

@@ -1,6 +1,6 @@
 # Web page
 
-The lab's web page, `dnslab-web`: students log in, see their nodes, open terminals on them, and start, stop or restart them, and publish their zone's DS in `lab.`. The UI is in neutral Spanish with tú, like the course (#34).
+The lab's web page, `dnslab-web`: students log in, see their nodes, open terminals on them, start, stop or restart them, manage their zone's delegation and DS in `lab.`, and read the lab guide. The UI is in neutral Spanish with tú, like the course (#34).
 
 ## What it does
 
@@ -45,6 +45,15 @@ Below the node list, a section titled `groupNN.lab. en lab.` works like a regist
 - **Applying:** the app runs `nsupdate -k /etc/bind/dnslab-webapp.key` inside the master (`docker exec`, the script passed as an argument, not through a shell). The master's `update-policy` lets that key change only DS and NS records at `groupNN.lab.` names and A/AAAA below them, a second fence behind the app's own checks (it can't tell groups apart; the app does). Records are added with lab.'s TTL, 60 s.
 - **Seeing the result at once:** after each change the app runs `rndc flushtree groupNN.lab. resolver` on the master, so the lab's resolver drops what it cached under the zone. Otherwise a `dig` just before publishing would keep the zone insecure for up to a minute.
 - **API:** `GET /api/ds/<group>` lists, `POST /api/ds/<group>` with `{"text": "…"}` publishes, `POST /api/ds/<group>/delete` with `{"record": "<key tag> <alg> <type> <digest>"}` removes. A group may only use its own name. Requests are JSON, so a page on another site can't post them without a CORS preflight the app never grants, on top of the SameSite cookie.
+
+## Guide (#32)
+
+**Guía**, in the header, opens the lab guide in a new tab: the book's chapter, [08-Guia-del-Laboratorio.md](../../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md), so the page and the book never disagree.
+
+- **Built with the image:** `just build` passes the book's directory to `docker build` as the build context `book`, and a build stage renders the chapter with `guide/render.py` (markdown-it-py, CommonMark plus tables, as Pandoc reads it for the book) to `/srv/guide.html`. The app serves that file and has no Markdown renderer of its own. Changing the chapter takes `just build` and recreating `dnslab-web` (`docker rm -f dnslab-web && just _web`).
+- **Per group:** the chapter writes names as `groupNN` and addresses with `G` (`10.53.G.10`, `fd53::G:10`). `app/guide.py`'s `personalize()` fills them in for the logged-in group, and replaces the paragraph that explains them. A group always gets its own copy; the instructor picks a group from a menu, or `groupNN (plantilla)` for the placeholders (`GET /guide?group=groupNN`). The build fails if the chapter loses that paragraph or gains a placeholder `personalize()` doesn't fill in.
+- **Code blocks:** each has a copy button. A block of commands (lines starting with `# `, the root prompt) copies only the commands, without the prompt and output, with any heredoc body; other blocks (configuration, zone files) copy whole.
+- **Diagrams:** mermaid 11.4 (fetched at build time, pinned by checksum, like xterm.js) draws them in the browser; without JavaScript the diagram's source shows instead. Links to other chapters become plain text.
 
 ## Authorization
 
@@ -109,6 +118,8 @@ The delegation checks (#33) then:
 - take `ns0` out (module 6): `lab.` refers to `ns1` and `ns2` only, and the zone still resolves; the same list in another order is a no-op;
 - add a new in-zone server and an out-of-zone one, then restore the initial values exactly;
 - let the instructor change and restore another group's delegation.
+
+The guide checks (#32): the main page links to it; a group's copy has its own names and addresses and no placeholders, plus the title, table of contents, diagram and code blocks; a group asking for another group's copy gets its own; the instructor gets any group's, the placeholders without one, and 404 for a group that doesn't exist; the guide needs a session, and `mermaid.min.js` is served.
 
 It then runs `tests/terminal_check.py` inside the web container, a websocket client that checks the terminals:
 - root shell on the right node, with no PID mark in the output;

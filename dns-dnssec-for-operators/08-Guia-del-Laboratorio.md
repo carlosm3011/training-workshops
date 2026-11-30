@@ -61,6 +61,7 @@ Ingresa con tu usuario y contraseña. La sesión dura 12 horas; **Salir** la cie
 - La tabla muestra tus tres nodos: **Nodo**, **Estado**, **IPv4**, **IPv6** y **Activo hace**. Se actualiza sola cada dos segundos.
 - **Iniciar**, **Detener** y **Reiniciar** actúan sobre el container completo, como encender, apagar o reiniciar el servidor. Sirven para recuperar un nodo que quedó mal. Para que BIND tome un cambio de configuración no hacen falta: usa `rndc reload` o `systemctl restart bind9` dentro del nodo.
 - **Clic en el nombre de un nodo** abre una terminal en una pestaña nueva: una shell de `root` en ese nodo. Puedes abrir varias a la vez, una por nodo.
+- **Guía**, arriba a la derecha, abre esta guía en una pestaña nueva, con los nombres y las direcciones de tu grupo ya puestos. Los bloques de comandos tienen un botón **Copiar comandos**, que copia solo los comandos, sin el `#` del prompt ni la salida.
 - **`groupNN.lab.` en `lab.`** es el panel de "registrador" de tu zona, con dos partes: **Servidores de nombres**, los NS y el glue con que `lab.` delega tu zona (lo usas en el módulo 6), y **DS**, para publicar y quitar los DS de tu zona (lo usas en el módulo 4).
 
 Dos cosas a tener en cuenta con las terminales:

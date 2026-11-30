@@ -2,11 +2,11 @@
 
 A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../dns-dnssec-for-operators/README.md). Each student group gets three BIND nodes on a shared `dns-lab` network, reachable through a web page with browser terminals. A master container is the lab's gateway to the Internet, its `lab.` parent zone and its validating resolver.
 
-**Students:** the lab guide is a chapter of the course book, [08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md) (Spanish): logging in, the certificate warning, each group's nodes and addresses, and modules 3, 4 and 6 done in the lab, with `delv-lab` to check the chain of trust.
+**Students:** the lab guide is a chapter of the course book, [08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md) (Spanish): logging in, the certificate warning, each group's nodes and addresses, and modules 3, 4 and 6 done in the lab, with `delv-lab` to check the chain of trust. The lab's web page shows the same chapter (**Guía**), with each group's names and addresses filled in.
 
 [GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in the [M0-Initial-Lab milestone](https://github.com/carlosm3011/training-workshops/milestone/1).
 
-> **Status:** usable for courses. Modules 3, 4 and 6 of the student guide have been run end to end in the lab. Open: the guide as HTML in the web page (#32), Let's Encrypt (#11).
+> **Status:** usable for courses. Modules 3, 4 and 6 of the student guide have been run end to end in the lab. Open: Let's Encrypt (#11).
 
 ## Instructor guide
 
@@ -34,7 +34,7 @@ just cert                  # the certificate's SHA-256 fingerprint
 - `init` only builds images that are missing, so run `just build` first to get image changes (for example `htop` or apt's package lists) into a new lab.
 - Hand each group its line from `just credentials` and the URL, `https://<host>/`. The `instructor` login sees every node and the master, and its DS panel has a menu to act for any group.
 - Show the students the fingerprint from `just cert`: until #11, the certificate is self-signed, and the student guide tells them to compare the fingerprint before accepting the browser's warning.
-- Point the students to the student guide, chapter 08 of the book ([08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md), also in the book's PDF).
+- Point the students to the student guide, chapter 08 of the book ([08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md), also in the book's PDF, and under **Guía** in the web page with each group's own names and addresses; the instructor picks a group there).
 - Log in once as a group yourself and open a terminal, to check the page end to end from the students' network.
 
 ### During a course
