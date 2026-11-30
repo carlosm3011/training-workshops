@@ -19,7 +19,7 @@ Clicking a running node's name opens `/terminal/<name>` in a new tab: a root log
 
 ## Registrar section: NS, glue and DS
 
-Below the node list, a section titled `groupNN.lab. en lab.` works like a registrar's panel for the group's zone. The instructor picks any group from a menu at its top. It has two parts.
+The page has two tabs (#47): **Nodos**, the node list, and **Registrador**, a section titled `groupNN.lab. en lab.` that works like a registrar's panel for the group's zone. The open tab is in the URL (`/#registrador`), so a reload or a link keeps it; otherwise the page opens the last tab used in that browser (`localStorage`), or **Nodos**. Opening **Registrador** reloads its lists. The instructor picks any group from a menu at its top. It has two parts.
 
 ### Nameservers (NS and glue, #33)
 
@@ -119,7 +119,7 @@ The delegation checks (#33) then:
 - add a new in-zone server and an out-of-zone one, then restore the initial values exactly;
 - let the instructor change and restore another group's delegation.
 
-The guide checks (#32): the main page links to it; a group's copy has its own names and addresses and no placeholders, plus the title, table of contents, diagram and code blocks; a group asking for another group's copy gets its own; the instructor gets any group's, the placeholders without one, and 404 for a group that doesn't exist; the guide needs a session, and `mermaid.min.js` is served.
+The tab check (#47): the main page has both tabs, with the registrar panel hidden in the second. The guide checks (#32): the main page links to it; a group's copy has its own names and addresses and no placeholders, plus the title, table of contents, diagram and code blocks; a group asking for another group's copy gets its own; the instructor gets any group's, the placeholders without one, and 404 for a group that doesn't exist; the guide needs a session, and `mermaid.min.js` is served.
 
 It then runs `tests/terminal_check.py` inside the web container, a websocket client that checks the terminals:
 - root shell on the right node, with no PID mark in the output;

@@ -551,6 +551,13 @@ test-web: build
         && [ "$(cat "$tmp/status")" = 200 ] \
         && ok "instructor changes and restores group02's delegation" || fail "instructor delegation: $(cat "$tmp/body")"
 
+    # Tabs (#47): Nodos and Registrador, the registrar panel hidden until its tab opens
+    api group01 GET / > "$tmp/index"
+    grep -q 'id="tab-nodos"' "$tmp/index" && grep -q 'id="tab-registrador"' "$tmp/index" \
+        && grep -q '<section id="registrar" role="tabpanel"[^>]* hidden>' "$tmp/index" && grep -q '/static/tabs.js' "$tmp/index" \
+        && [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/static/tabs.js")" = 200 ] \
+        && ok "the main page has the Nodos and Registrador tabs, the registrar panel in the second" || fail "tabs missing"
+
     # The lab guide (#32): rendered from the book's chapter, per group
     api group01 GET / | grep -q 'href="/guide"' && ok "the main page links to the guide" || fail "no link to the guide"
     api group01 GET /guide > "$tmp/guide"

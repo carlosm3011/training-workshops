@@ -64,4 +64,4 @@ document.getElementById("deleg-defaults").addEventListener("click", () => {
 });
 if (regGroupSel) regGroupSel.addEventListener("change", () => { delegShow(""); delegCall(); });
 
-delegCall();
+// tabs.js loads the delegation when the Registrador tab opens.
