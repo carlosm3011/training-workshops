@@ -12,7 +12,8 @@
 #   1. reset its three nodes: stop named, empty /etc/bind, /var/cache/bind and
 #      /var/lib/bind, put the image's stock files back (dnslab-seed), keeping
 #      the node's rndc key, and start named;
-#   2. run the scenario's setup.sh on each node, in order 0, 1, 2;
+#   2. run the scenario's setup.sh on each node, in order 0, 1, 2, then its
+#      setup-group.sh (if any) on the host, sourced like solve.sh (run.sh);
 #   3. replace the group's NS, glue and DS in lab. with the scenario's
 #      (lab.sh), or the default delegation, and flush them from the resolver.
 # Only the group's containers and its records in lab. are touched.
@@ -74,6 +75,10 @@ provision() {
     done
 
     group_vars "$grp"
+    if [ -f "$dir/$scenario/setup-group.sh" ]; then
+        ( set -euo pipefail; set --; . "$dir/$scenario/setup-group.sh" ) >/dev/null \
+            || { echo "$grp: $scenario/setup-group.sh failed" >&2; return 1; }
+    fi
     local records
     if [ -f "$dir/$scenario/lab.sh" ]; then
         records=$(bash "$dir/$scenario/lab.sh") || { echo "$grp: $scenario/lab.sh failed" >&2; return 1; }

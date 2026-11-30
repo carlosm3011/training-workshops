@@ -6,9 +6,47 @@ Como en el capítulo 08, `groupNN` es tu grupo con dos dígitos y `G` el mismo n
 
 ## Objetivo y punto de partida
 
-Al empezar, tu zona `groupNN.lab.` ya funciona como al final del capítulo 09: `groupNN-0` es el primario y `groupNN-1` y `groupNN-2` son secundarios, con transferencias autenticadas con TSIG y NOTIFY. La zona no está firmada y no hay DS en `lab.`.
+Al empezar, tu zona `groupNN.lab.` ya funciona como al final del capítulo 09, sin que hayas hecho nada: el laboratorio la preparó. `groupNN-0` es el primario y `groupNN-1` y `groupNN-2` son secundarios, con transferencias autenticadas con la clave TSIG `transfer-key` y NOTIFY; la zona tiene el registro `mail` y el serial `2026112702`. La zona no está firmada y no hay DS en `lab.`.
 
 Objetivo: `groupNN-0` firma `groupNN.lab.` con KASP (firma inline), los secundarios sirven la zona firmada sin cambios, y publicas el DS en `lab.` desde la página. Al final, la cadena de confianza está completa desde `lab.`.
+
+## 0. Comprueba el punto de partida
+
+Antes de firmar, confirma que lo que el laboratorio preparó funciona. Si algo de esto falla, avisa al instructor: puede devolver tu grupo al punto de partida.
+
+La clave TSIG está en los tres nodos, y `named.conf.local` la incluye. En cada nodo:
+
+```
+# ls -l /etc/bind/transfer-key.key
+# grep -n transfer-key /etc/bind/named.conf.local
+```
+
+El archivo es de `root:bind` con permisos `-rw-r-----`, y aparece en el `include` del principio y, en el primario, en `allow-transfer`. Los tres nodos sirven la zona con el mismo serial:
+
+```
+# dig @10.53.G.10 groupNN.lab SOA +short
+# dig @10.53.G.11 groupNN.lab SOA +short
+# dig @10.53.G.12 groupNN.lab SOA +short
+```
+
+Un cambio en el primario llega a los secundarios. En `groupNN-0`, agrega al final de `/var/lib/bind/db.groupNN.lab` la línea
+
+```zone
+prueba.groupNN.lab. IN  TXT   "punto de partida"
+```
+
+cambia el serial de `2026112702` a `2026112703` y recarga la zona:
+
+```
+# named-checkzone groupNN.lab /var/lib/bind/db.groupNN.lab
+# rndc reload groupNN.lab
+# dig @10.53.G.11 prueba.groupNN.lab TXT +short
+# dig @10.53.G.12 prueba.groupNN.lab TXT +short
+```
+
+En unos segundos, los dos secundarios responden `"punto de partida"`. Y la zona sigue cerrada para quien no tiene la clave: `dig @10.53.G.10 groupNN.lab AXFR` termina en `Transfer failed.`
+
+Con eso, tu zona está lista para firmar.
 
 ## 1. Directorio de claves y política
 
