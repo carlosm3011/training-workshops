@@ -401,7 +401,7 @@ test-provision: build
     done
     ok "fixture: group01's three nodes serve its zone (primary on -0, secondaries on -1/-2); apply took $ms ms"
     ! docker exec group01-0 grep -q junk /etc/bind/named.conf.local && ! docker exec group01-0 test -e /var/lib/bind/junk \
-        && ! docker exec group01-0 test -e /etc/bind/keys && docker exec group01-0 dig +norec @127.0.0.1 junk.example SOA | grep -q 'status: REFUSED' \
+        && ! docker exec group01-0 test -e /etc/bind/keys && ! docker exec group01-0 rndc zonestatus junk.example >/dev/null 2>&1 \
         && ok "the reset cleared group01-0: its zone config, files and keys are gone" || fail "leftovers on group01-0"
     [ "$(docker exec group01-0 sha256sum /etc/bind/rndc.key)" = "$key_before" ] && docker exec group01-0 rndc status >/dev/null \
         && ok "the node keeps its rndc key, and rndc works" || fail "rndc key changed"
