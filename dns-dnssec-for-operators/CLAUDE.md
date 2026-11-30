@@ -4,7 +4,7 @@
 
 ## Status
 
-Released (v0.6.4). There are 7 modules (`01-Introduccion` … `07-DNSSEC-Avanzado`) plus `index.md` (preface and syllabus), and each module has a deck. `08-Guia-del-Laboratorio.md` is the student guide for `../dns-lab/` (module 3, 4 and 6 exercises adapted to the lab); it has no deck. All chapters use neutral Spanish with **tú** ("puedes", "revisa", "fíjate"), never voseo ("podés", "revisá", "fijate"), so they read naturally across Latin America (#34); keep new prose in tú, including deck text. When a module changes, keep its `.md`, its deck script and the PDF in sync.
+Released (v0.6.4). There are 7 modules (`01-Introduccion` … `07-DNSSEC-Avanzado`) plus `index.md` (preface and syllabus), and each module has a deck. `08-Guia-del-Laboratorio.md` is the student guide for `../dns-lab/` (module 3, 4 and 6 exercises adapted to the lab); it has no deck. Chapters from `09` on are lab scenario guides (`../dns-lab/scenarios/`, milestone M1), one per scenario, with no deck: `09-Lab-Transferencias-TSIG.md` is the `tsig` scenario. Each scenario's `solve.sh` does its chapter's steps, so change the two together, and check with `just test-scenarios` on the lab host. All chapters use neutral Spanish with **tú** ("puedes", "revisa", "fíjate"), never voseo ("podés", "revisá", "fijate"), so they read naturally across Latin America (#34); keep new prose in tú, including deck text. When a module changes, keep its `.md`, its deck script and the PDF in sync.
 
 ## Notes
 

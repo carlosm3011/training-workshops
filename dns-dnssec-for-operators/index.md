@@ -84,3 +84,9 @@ Montevideo, 7 de agosto de 2026.
 - Diferencias entre el laboratorio y el texto de los módulos
 - Módulos 3, 4 y 6 hechos en el laboratorio: primario y secundarios con TSIG, firma con KASP y publicación del DS en `lab.`, hidden signer
 - Verificar la cadena de confianza con delv (`delv-lab`, `+vtrace`), y romperla a propósito
+
+## 9. Laboratorio: transferencias seguras con TSIG
+- Un primario y dos secundarios para la zona del grupo, desde nodos en blanco
+- Opciones de seguridad: sin recursión, sin transferencias por defecto
+- Clave TSIG compartida, NOTIFY, y AXFR sin clave, con la clave y con otra clave
+- La zona vista desde afuera: la delegación de `lab.` y el resolver del laboratorio

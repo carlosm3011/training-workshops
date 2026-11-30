@@ -36,6 +36,7 @@ book:
     - 06-Arquitectura-Hidden-Signer.qmd
     - 07-DNSSEC-Avanzado.qmd
     - 08-Guia-del-Laboratorio.qmd
+    - 09-Lab-Transferencias-TSIG.qmd
 format:
   pdf:
     toc: true
