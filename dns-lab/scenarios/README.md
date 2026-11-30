@@ -11,11 +11,15 @@ Starting states are made only by these scripts. `apply.sh` is the one piece of c
 ```
 scenarios/
   catalog.sh            checks every scenario and lists them (`just scenarios`)
+  apply.sh              puts groups at a scenario's start (#54)
+  run.sh                runs a scenario's solve.sh or check.sh for a group (#55)
+  lib.sh                functions for the scripts that run on the host
   <name>/
     scenario.env        title, description, chapter, order (required)
     setup.sh            brings one node to the starting state (required)
     lab.sh              the group's records in lab. at the start (optional)
-    solve.sh, check.sh  the guide's steps and their checks (#55)
+    solve.sh            does the guide's steps for one group (required by test-scenarios)
+    check.sh            checks a group's start or end (required by test-scenarios)
 ```
 
 `<name>` is lowercase letters, digits and `-`, starting with a letter: `tsig`, `signing`, `hidden-signer`. It's what the instructor types (`just scenario=signing …`).
@@ -77,6 +81,40 @@ group03.lab. DS 12345 13 2 3F8A…
 
 `just` replaces the group's NS, glue and DS records in `lab.` with exactly these (#54). It may read from the group's nodes with `docker exec`, for example to get a DS with `dnssec-dsfromkey` on the signer. Without `lab.sh`, a group starts with the default delegation, `ns0`–`ns2` with A and AAAA glue and no DS.
 
+### solve.sh and check.sh
+
+Every scenario's guide must keep working as the lab and the book change, so each scenario can be run end to end by scripts (#55). Both run **on the host**, for one group, through `run.sh` (below), which sources them after `lib.sh` with the group's variables set (as for `lab.sh`) and `set -euo pipefail`.
+
+- **`solve.sh`** does the guide's steps for one group, **the way a student would**: the same commands, in the same nodes, with the same files and contents as the chapter shows. Commands typed in a node's terminal go through `node_sh N <<EOF … EOF`; what the guide does in the web page (publishing a DS, changing the delegation) goes through `lab_set`, which changes `lab.` the way the page does. **Rule: a reviewer can follow the chapter side by side with `solve.sh`.** A change to one is a change to the other, in the same PR.
+- **`check.sh start|end`** checks one group: `start` is the scenario's starting state (what `setup.sh` and `lab.sh` make), `end` is where the guide leads. One `check "what" cmd…` per fact, so a failure says what's wrong; it stops at the first failure. It only reads: no changes to nodes or `lab.`.
+
+`blank`'s are trivial: nothing to solve, and its start and end are both "named running, no zones, the default delegation".
+
+### lib.sh
+
+Sourced by `apply.sh` and `run.sh`; `solve.sh` and `check.sh` can use:
+
+| Function | Does |
+|---|---|
+| `node N CMD…` | runs `CMD` in node N of the group (`docker exec -i`), stdin passed through |
+| `node_sh N` | runs the shell script on stdin in node N, as typed in a terminal |
+| `master CMD…` | runs `CMD` in the master |
+| `check WHAT CMD…`, `check_not WHAT CMD…` | runs `CMD` quietly; prints `ok   GROUP: WHAT` or `FAIL GROUP: WHAT` and returns its status (`check_not` expects a failure) |
+| `retry SECONDS CMD…` | reruns `CMD` every half second until it succeeds or time runs out (transfers, NOTIFY, signing take a moment) |
+| `lab_records` | the group's records in `lab.` now, sorted, as `owner TYPE rdata` lines: NS and DS at the zone, A and AAAA below it |
+| `lab_default` | the default delegation, in the same form, for comparing |
+| `lab_set` | replaces the group's records in `lab.` with the lines on stdin (`lab.sh`'s form), then flushes the zone from the resolver |
+
+## Running solve and check: run.sh
+
+```sh
+scenarios/run.sh solve|check-start|check-end SCENARIO group03
+```
+
+The recipes use the active scenario: `just group=3 scenario-solve` (the instructor's demo, or to catch a group up), `just group=3 scenario-check` (has the group reached the end?; `phase=start` checks the start). The web page will use the same runner.
+
+`just test-scenarios` runs every scenario on a fresh 2-group lab: apply to both groups, `check start` on both, `solve` group01, `check end` on group01, `check start` still true on group02, reset group01, `check start` on it again. It fails if a scenario has no `solve.sh` or `check.sh`. A throwaway `selftest` scenario, whose end differs from its start, shows that `check end` fails until `solve.sh` has run.
+
 ## Provisioning: apply.sh
 
 ```sh
@@ -89,7 +127,7 @@ For each group, in parallel:
 2. Run `setup.sh` on nodes 0, 1 and 2, in that order (so a primary on node 0 exists before its secondaries).
 3. **Replace the group's records in `lab.`**: delete its NS and DS and every A/AAAA name below its zone (found by a transfer of `lab.` on the master's loopback, so leftovers go too), add `lab.sh`'s records or the default delegation, with `lab.`'s TTL (60 s), in one `nsupdate` with the web page's key. Then `rndc flushtree` the zone from the resolver.
 
-It prints `groupNN: SCENARIO` per group. On a failure it names the group and node, carries on with the other groups, and exits 1. It needs bash and the docker CLI; it doesn't know about backups or `state/scenario`, which are the recipes' job (`init`, `scenario-apply`, `scenario-reset`; see the dns-lab README). `DNSLAB_SCENARIOS` points it at another catalog, for the tests.
+Step 3 is `lib.sh`'s `lab_set`. It prints `groupNN: SCENARIO` per group. On a failure it names the group and node, carries on with the other groups, and exits 1. It needs bash and the docker CLI; it doesn't know about backups or `state/scenario`, which are the recipes' job (`init`, `scenario-apply`, `scenario-reset`; see the dns-lab README). `DNSLAB_SCENARIOS` points it at another catalog, for the tests.
 
 ## Checking the catalog
 

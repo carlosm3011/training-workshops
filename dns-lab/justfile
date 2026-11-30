@@ -1093,7 +1093,7 @@ test-init: build
     [[ $msg == *"No scenario 'nope'"* ]] && [ -z "$(new)" ] && ok "an unknown scenario is refused before any backup" || fail "unknown: $msg"
     out=$(just scenario=blank yes=true scenario-apply 2>&1) || fail "scenario-apply: $out"
     [[ $out == *"scenario blank is active"* ]] && [ "$(new | wc -l)" = 1 ] && [ "$(referral 1)" = 3 ] && [ "$(referral 2)" = 3 ] \
-        && ok "scenario-apply yes=true: one backup, every group at blank's start (${out##*active })" || fail "apply: $out"
+        && ok "scenario-apply yes=true: one backup, every group at blank's start ${out##*active }" || fail "apply: $out"
     out=$(just group=2 scenario-reset 2>&1) || fail "scenario-reset: $out"
     [[ $out == *"group02 is back at the start of scenario blank"* ]] && [ "$(new | wc -l)" = 2 ] \
         && ok "scenario-reset group=2: a backup, then group02 reset" || fail "reset: $out"
