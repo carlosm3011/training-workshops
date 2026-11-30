@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block header %}
 <div class="who">
+  <a href="/guide" target="_blank">Guía</a>
   <span>{{ "Instructor" if user == "instructor" else user }}</span>
   <form method="post" action="/logout"><button type="submit" class="link">Salir</button></form>
 </div>

@@ -33,7 +33,10 @@ from fastapi import Body, FastAPI, Form, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.middleware.sessions import SessionMiddleware
+
+from .guide import personalize
 
 HERE = Path(__file__).parent
 NETWORK = os.environ.get("DNSLAB_NETWORK", "dns-lab")
@@ -157,8 +160,33 @@ def index(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    groups = sorted(g for g in CREDENTIALS if GROUP_RE.match(g)) if user == "instructor" else [user]
-    return templates.TemplateResponse(request, "index.html", {"user": user, "groups": groups})
+    return templates.TemplateResponse(request, "index.html", {"user": user, "groups": visible_groups(user)})
+
+
+def visible_groups(user: str) -> list[str]:
+    return sorted(g for g in CREDENTIALS if GROUP_RE.match(g)) if user == "instructor" else [user]
+
+
+# The lab guide (#32): the book's chapter, rendered when the image is built
+# (guide/render.py), with groupNN/G placeholders that personalize() fills in.
+GUIDE = (HERE.parent / "guide.html").read_text(encoding="utf-8")
+
+
+@app.get("/guide", response_class=HTMLResponse)
+def guide_page(request: Request, group: str = ""):
+    """A group gets its own copy; the instructor picks a group, or none for the placeholders."""
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    groups = visible_groups(user)
+    if user != "instructor":
+        group = user
+    elif group and group not in groups:
+        raise HTTPException(status_code=404, detail="no such group")
+    text = personalize(GUIDE, group) if group else GUIDE
+    return templates.TemplateResponse(
+        request, "guide.html", {"user": user, "groups": groups, "group": group, "guide": Markup(text)}
+    )
 
 
 @app.get("/login", response_class=HTMLResponse)

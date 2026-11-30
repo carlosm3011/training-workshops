@@ -210,7 +210,7 @@ credentials:
 build:
     docker build -t {{node_image}} images/node
     docker build -t {{master_image}} images/master
-    docker build -t {{web_image}} web
+    docker build -t {{web_image}} --build-context book=../dns-dnssec-for-operators web
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
@@ -550,6 +550,25 @@ test-web: build
         && deleg instructor group02 $'ns0.group02.lab. 10.53.2.10 fd53::2:10\nns1.group02.lab. 10.53.2.11 fd53::2:11\nns2.group02.lab. 10.53.2.12 fd53::2:12' >/dev/null \
         && [ "$(cat "$tmp/status")" = 200 ] \
         && ok "instructor changes and restores group02's delegation" || fail "instructor delegation: $(cat "$tmp/body")"
+
+    # The lab guide (#32): rendered from the book's chapter, per group
+    api group01 GET / | grep -q 'href="/guide"' && ok "the main page links to the guide" || fail "no link to the guide"
+    api group01 GET /guide > "$tmp/guide"
+    [ "$(cat "$tmp/status")" = 200 ] && grep -q '<code>ns0.group01.lab.</code>' "$tmp/guide" && grep -q '<code>10.53.1.10</code>' "$tmp/guide" \
+        && grep -q '<code>fd53::1:12</code>' "$tmp/guide" && ! grep -qE 'groupNN|10\.53\.G\.|fd53::G:' "$tmp/guide" \
+        && ok "group01's guide has group01's names and addresses and no placeholders" || fail "group01's guide: $(cat "$tmp/status")"
+    grep -q 'Guía del laboratorio' "$tmp/guide" && grep -q '<pre class="mermaid">' "$tmp/guide" && grep -q '<nav class="toc">' "$tmp/guide" \
+        && [ "$(grep -c '<pre><code' "$tmp/guide")" -ge 20 ] \
+        && ok "the guide has its title, table of contents, mermaid diagram and code blocks" || fail "guide content"
+    api group01 GET '/guide?group=group02' | grep -q 'group02' && fail "group01 can see group02's guide" \
+        || ok "group01 asking for group02's guide gets its own"
+    api instructor GET '/guide?group=group02' | grep -q '<code>10.53.2.10</code>' && [ "$(cat "$tmp/status")" = 200 ] \
+        && api instructor GET /guide | grep -q '<code>groupNN-0</code>' \
+        && ok "instructor sees any group's guide, and the placeholders without one" || fail "instructor guide"
+    api instructor GET '/guide?group=group09' >/dev/null; [ "$(cat "$tmp/status")" = 404 ] \
+        && ok "instructor asking for a group that doesn't exist gets 404" || fail "unknown group: $(cat "$tmp/status")"
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/guide")" = 303 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/static/vendor/mermaid.min.js")" = 200 ] \
+        && ok "the guide needs a session; mermaid.js is served from the image" || fail "guide without login or mermaid.js missing"
 
     curl -s -o /dev/null -b "$tmp/group01" -c "$tmp/group01" -X POST "$url/logout"
     api group01 GET /api/nodes >/dev/null

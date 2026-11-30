@@ -119,3 +119,30 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 #deleg-form .buttons { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
 #deleg-servers td { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
 .ok { color: var(--ok); }
+
+/* The lab guide (#32) */
+.who a { color: var(--accent); text-decoration: none; }
+.who a:hover { text-decoration: underline; }
+.who select { font: inherit; }
+.guide { max-width: 52rem; margin: 0 auto; }
+.guide nav.toc { margin: 1rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 1rem; }
+.guide nav.toc ul { margin: 0; padding-left: 1.2rem; }
+.guide nav.toc a, .guide article a { color: var(--accent); }
+.guide article h1 { font-size: 1.6rem; }
+.guide article h2 { margin-top: 2.2rem; padding-bottom: 0.2rem; border-bottom: 1px solid var(--line); }
+.guide article td, .guide article th { white-space: normal; vertical-align: top; }
+.guide article th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
+.guide pre {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.7rem 0.8rem;
+  overflow-x: auto;
+  font: 0.85rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.guide pre code { font-size: inherit; }
+.guide pre.mermaid { text-align: center; }
+.guide pre button.copy { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; position: absolute; top: 0.35rem; right: 0.35rem; font-size: 0.75rem; padding: 0.1rem 0.5rem; opacity: 0.85; }
+.guide :not(pre) > code { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.25em; }
+.guide #placeholders { border-left: 3px solid var(--accent); padding-left: 0.75rem; }

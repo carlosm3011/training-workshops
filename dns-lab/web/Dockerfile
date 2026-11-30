@@ -1,6 +1,16 @@
 # The lab web page (see README.md). Runs with the host's Docker socket
 # mounted, so it can manage the lab's containers and run nsupdate in the
 # master with docker exec; it is not attached to the dns-lab network.
+
+# The lab guide (#32), rendered from the book's chapter. `just build` passes
+# the book's directory as the build context named "book".
+FROM python:3.12-slim AS guide
+RUN pip install --no-cache-dir markdown-it-py==4.2.0 mdit-py-plugins==0.6.1
+WORKDIR /build
+COPY app/guide.py guide/render.py ./
+COPY --from=book 08-Guia-del-Laboratorio.md ./
+RUN python render.py 08-Guia-del-Laboratorio.md guide.html
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -9,6 +19,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY --from=guide /build/guide.html ./guide.html
 
 # xterm.js for the terminals (#9), served from the image rather than a CDN
 # so students' browsers only need to reach the lab. Pinned by checksum.
@@ -18,6 +29,9 @@ ADD --checksum=sha256:ba8e6985669488981ccf40c0cefe3aba80722cb6c92de7ad628b0bd717
     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css app/static/vendor/xterm.css
 ADD --checksum=sha256:bdaefa370b1bfc42ee88d46fe6072400902a4d4b2d45cd93438dda9b23c97089 \
     https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js app/static/vendor/addon-fit.js
+# mermaid draws the guide's diagram in the browser.
+ADD --checksum=sha256:a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e \
+    https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js app/static/vendor/mermaid.min.js
 RUN chmod 644 app/static/vendor/*
 
 EXPOSE 8000
