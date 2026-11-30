@@ -39,6 +39,9 @@ master_image := "dnslab-master"
 master_name := "dnslab-master"
 web_image := "dnslab-web"
 web_name := "dnslab-web"
+# The web image renders the lab guide from the book's chapter (#32), so its
+# build gets the book's directory as the build context "book".
+web_build := "--build-context book=../dns-dnssec-for-operators web"
 # The web app listens on the host's loopback only, for the tests and SSH
 # tunnels; Caddy is the public entry point.
 web_port := "8080"
@@ -78,9 +81,9 @@ init: _check
     fi
     just _inotify
     trap 'echo "init failed; the environment is incomplete. See just status." >&2' ERR
-    for image in {{node_image}}:images/node {{master_image}}:images/master {{web_image}}:web; do
-        docker image inspect "${image%%:*}" >/dev/null 2>&1 || docker build -q -t "${image%%:*}" "${image#*:}" >/dev/null
-    done
+    docker image inspect {{node_image}} >/dev/null 2>&1 || docker build -q -t {{node_image}} images/node >/dev/null
+    docker image inspect {{master_image}} >/dev/null 2>&1 || docker build -q -t {{master_image}} images/master >/dev/null
+    docker image inspect {{web_image}} >/dev/null 2>&1 || docker build -q -t {{web_image}} {{web_build}} >/dev/null
     docker image inspect {{caddy_image}} >/dev/null 2>&1 || docker pull -q {{caddy_image}} >/dev/null
     echo "images ready"
     just _network >/dev/null
@@ -212,7 +215,7 @@ credentials:
 build:
     docker build -t {{node_image}} images/node
     docker build -t {{master_image}} images/master
-    docker build -t {{web_image}} --build-context book=../dns-dnssec-for-operators web
+    docker build -t {{web_image}} {{web_build}}
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
