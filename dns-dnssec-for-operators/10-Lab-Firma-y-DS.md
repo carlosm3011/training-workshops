@@ -21,7 +21,7 @@ La clave TSIG está en los tres nodos, y `named.conf.local` la incluye. En cada 
 # grep -n transfer-key /etc/bind/named.conf.local
 ```
 
-El archivo es de `root:bind` con permisos `-rw-r-----`, y aparece en el `include` del principio y, en el primario, en `allow-transfer`. Los tres nodos sirven la zona con el mismo serial:
+El archivo es de `root:bind` con permisos `-rw-r-----`. `grep` la encuentra en el `include` de la línea 1 y, además, en el primario en `allow-transfer { key transfer-key; }` y en los secundarios en `primaries { 10.53.G.10 key transfer-key; }`. Los tres nodos sirven la zona con el mismo serial:
 
 ```
 # dig @10.53.G.10 groupNN.lab SOA +short
