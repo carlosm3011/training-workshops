@@ -1,5 +1,5 @@
-// The lab guide (#32): copy buttons on code blocks, the mermaid diagram,
-// and the instructor's group menu.
+// The lab guide (#32, #56): copy buttons on code blocks, the mermaid diagram,
+// and the instructor's scenario and group menus.
 
 // A block of commands ("# dig …" lines, the root prompt) copies only the
 // commands, without the prompt or their output; a heredoc's body
@@ -59,5 +59,6 @@ if (window.mermaid) {
   mermaid.run({ querySelector: ".guide pre.mermaid" });
 }
 
-const groupForm = document.getElementById("guide-group");
-if (groupForm) groupForm.elements.group.addEventListener("change", () => groupForm.submit());
+// The instructor's scenario and group menus reload the page.
+const pickForm = document.getElementById("guide-pick");
+if (pickForm) for (const sel of pickForm.querySelectorAll("select")) sel.addEventListener("change", () => pickForm.submit());

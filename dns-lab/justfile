@@ -46,9 +46,10 @@ master_image := "dnslab-master"
 master_name := "dnslab-master"
 web_image := "dnslab-web"
 web_name := "dnslab-web"
-# The web image renders the lab guide from the book's chapter (#32), so its
-# build gets the book's directory as the build context "book".
-web_build := "--build-context book=../dns-dnssec-for-operators web"
+# The web image renders the lab guides from the book's chapters (#32, #56),
+# so its build gets the book's directory and the scenario catalog as the
+# build contexts "book" and "scenarios".
+web_build := "--build-context book=../dns-dnssec-for-operators --build-context scenarios=scenarios web"
 # The web app listens on the host's loopback only, for the tests and SSH
 # tunnels; Caddy is the public entry point.
 web_port := "8080"
@@ -251,6 +252,7 @@ scenario-apply: _check
     just backup
     t0=$(date +%s)
     scenarios/apply.sh {{scenario}} $(seq -f 'group%02g' 1 "$DNSLAB_GROUPS")
+    # Rewritten in place, not replaced: the web container mounts this file (Guía, #56).
     echo "{{scenario}}" > "{{state}}/scenario"
     echo "scenario {{scenario}} is active ($(( $(date +%s) - t0 )) s)"
 
@@ -937,9 +939,9 @@ test-web: build
     [ "$(cat "$tmp/status")" = 200 ] && grep -q '<code>ns0.group01.lab.</code>' "$tmp/guide" && grep -q '<code>10.53.1.10</code>' "$tmp/guide" \
         && grep -q '<code>fd53::1:12</code>' "$tmp/guide" && ! grep -qE 'groupNN|10\.53\.G\.|fd53::G:' "$tmp/guide" \
         && ok "group01's guide has group01's names and addresses and no placeholders" || fail "group01's guide: $(cat "$tmp/status")"
-    grep -q 'Guía del laboratorio' "$tmp/guide" && grep -q '<pre class="mermaid">' "$tmp/guide" && grep -q '<nav class="toc">' "$tmp/guide" \
-        && [ "$(grep -c '<pre><code' "$tmp/guide")" -ge 20 ] \
-        && ok "the guide has its title, table of contents, mermaid diagram and code blocks" || fail "guide content"
+    grep -q '08 - El laboratorio' "$tmp/guide" && grep -q '<pre class="mermaid">' "$tmp/guide" && grep -q '<nav class="toc">' "$tmp/guide" \
+        && grep -q 'Escenario: <strong>Laboratorio libre</strong>' "$tmp/guide" && ! grep -q 'href="/guide/lab' "$tmp/guide" \
+        && ok "with blank active, Guía is the common chapter (08): title, table of contents, mermaid diagram, scenario bar" || fail "guide content"
     api group01 GET '/guide?group=group02' | grep -q 'group02' && fail "group01 can see group02's guide" \
         || ok "group01 asking for group02's guide gets its own"
     api instructor GET '/guide?group=group02' | grep -q '<code>10.53.2.10</code>' && [ "$(cat "$tmp/status")" = 200 ] \
@@ -949,6 +951,29 @@ test-web: build
         && ok "instructor asking for a group that doesn't exist gets 404" || fail "unknown group: $(cat "$tmp/status")"
     [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/guide")" = 303 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/static/vendor/mermaid.min.js")" = 200 ] \
         && ok "the guide needs a session; mermaid.js is served from the image" || fail "guide without login or mermaid.js missing"
+
+    # Guides per scenario (#56): Guía follows state/scenario, read per request; the common chapter is always reachable
+    echo tsig > "$root/scenario"
+    api group01 GET /guide > "$tmp/guide"
+    grep -q '09 - Laboratorio: transferencias seguras con TSIG' "$tmp/guide" && grep -q 'Escenario: <strong>Transferencias seguras con TSIG</strong>' "$tmp/guide" \
+        && grep -q 'href="/guide/lab"' "$tmp/guide" && [ "$(grep -c '<pre><code' "$tmp/guide")" -ge 10 ] \
+        && grep -q '<code>10.53.1.10</code>' "$tmp/guide" && ! grep -qE 'groupNN|10\.53\.G\.|fd53::G:|group03' "$tmp/guide" \
+        && ok "with tsig active, group01's Guía is chapter 09 with its own names, code blocks, and a link to the common chapter" || fail "tsig guide"
+    api group01 GET / | grep -q 'Escenario: <strong>Transferencias seguras con TSIG</strong>' \
+        && ok "the main page shows the active scenario" || fail "main page scenario"
+    api group01 GET '/guide?scenario=blank' | grep -q '09 - Laboratorio' \
+        && ok "a group asking for another scenario's guide gets the active one" || fail "group picked a scenario"
+    out=$(api group01 GET /guide/lab)
+    [[ $out == *"08 - El laboratorio"* && $out == *'href="/guide"'*"Guía del escenario: Transferencias seguras con TSIG"* ]] \
+        && ok "the common chapter is at /guide/lab, linking back to the scenario's guide" || fail "common chapter"
+    out=$(api instructor GET '/guide?scenario=blank&group=group02')
+    [[ $out == *"08 - El laboratorio"* && $out == *"<code>10.53.2.10</code>"* && $out == *"Vista previa del escenario"* ]] \
+        && ok "the instructor previews another scenario's guide for any group" || fail "instructor preview"
+    api instructor GET '/guide?scenario=nope' >/dev/null; [ "$(cat "$tmp/status")" = 404 ] \
+        && ok "an unknown scenario gets 404" || fail "unknown scenario: $(cat "$tmp/status")"
+    echo nope > "$root/scenario"
+    api group01 GET /guide | grep -q '08 - El laboratorio' && ok "an active scenario not in the image's catalog falls back to blank" || fail "fallback"
+    echo blank > "$root/scenario"
 
     curl -s -o /dev/null -b "$tmp/group01" -c "$tmp/group01" -X POST "$url/logout"
     api group01 GET /api/nodes >/dev/null
@@ -1371,12 +1396,15 @@ _web root=state:
     @# The login page's branding (#50): seeded with the defaults in branding/
     @# (the LACNIC logo) when it doesn't exist yet; after that it's the instructor's.
     @[ -d "{{root}}/branding" ] || { mkdir -p "{{root}}/branding" && cp branding/* "{{root}}/branding/"; }
+    @# The active scenario (#56), for Guía: a lab from before #54 runs blank.
+    @[ -e "{{root}}/scenario" ] || echo blank > "{{root}}/scenario"
     @docker run -d --name {{web_name}} --restart unless-stopped \
         --network {{front}} -p 127.0.0.1:{{web_port}}:8000 \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v "{{root}}/credentials:/run/dnslab/credentials:ro" \
         -v "{{root}}/web/session-secret:/run/dnslab/session-secret:ro" \
         -v "{{root}}/branding:/run/dnslab/branding:ro" \
+        -v "{{root}}/scenario:/run/dnslab/scenario:ro" \
         -e DNSLAB_CREDENTIALS=/run/dnslab/credentials \
         -e DNSLAB_SESSION_SECRET=/run/dnslab/session-secret \
         -e DNSLAB_NETWORK={{network}} \

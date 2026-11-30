@@ -79,14 +79,25 @@ Montevideo, 7 de agosto de 2026.
 - CDS/CDNSKEY: publicación automática para simplificar (donde el registrador lo soporte) la sincronización del DS con el padre
 - Multi-signer (RFC 8901, Model 2): motivación, soporte en BIND vía dnssec-policy, coordinación de DNSKEY/DS entre proveedores independientes
 
-## 8. Guía del laboratorio
+## 8. El laboratorio
 - Cómo entrar al laboratorio del curso: la página, las terminales, los nodos y direcciones de cada grupo, el certificado
+- Los escenarios: una guía y un punto de partida por sesión, elegidos por el instructor
 - Diferencias entre el laboratorio y el texto de los módulos
-- Módulos 3, 4 y 6 hechos en el laboratorio: primario y secundarios con TSIG, firma con KASP y publicación del DS en `lab.`, hidden signer
-- Verificar la cadena de confianza con delv (`delv-lab`, `+vtrace`), y romperla a propósito
+- `delv-lab`: validar los nombres de `lab.` con su ancla de confianza
 
 ## 9. Laboratorio: transferencias seguras con TSIG
 - Un primario y dos secundarios para la zona del grupo, desde nodos en blanco
 - Opciones de seguridad: sin recursión, sin transferencias por defecto
 - Clave TSIG compartida, NOTIFY, y AXFR sin clave, con la clave y con otra clave
 - La zona vista desde afuera: la delegación de `lab.` y el resolver del laboratorio
+
+## 10. Laboratorio: firma de la zona y publicación del DS
+- Firma con KASP en BIND (firma inline) sobre la zona del capítulo 9, con los secundarios sirviendo la zona firmada
+- Verificar la firma (`dig +dnssec`, `dnssec-verify`, `rndc dnssec -status`) y publicar el DS en `lab.` desde la página
+- Recorrer la cadena de confianza con `delv-lab +vtrace`, también para una respuesta negativa
+- Romper la cadena a propósito (sin DS, DS equivocado, `+cdflag`) y arreglarla
+
+## 11. Laboratorio: hidden signer
+- El signer sale del conjunto NS y de la delegación en `lab.`, y deja de responder consultas
+- Los secundarios como únicos servidores públicos, aceptando NOTIFY solo del signer
+- Verificar que la validación no cambia
