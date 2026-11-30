@@ -37,7 +37,7 @@ ORDER="10"
 |---|---|
 | `TITLE` | Shown to the instructor and the groups, in Spanish. |
 | `DESCRIPTION` | One line for the instructor's list. |
-| `CHAPTER` | The guide: a chapter file in `dns-dnssec-for-operators/`, which the web page shows under **Guía** while the scenario is active (#56). |
+| `CHAPTER` | The guide: a chapter file in `dns-dnssec-for-operators/`, which the web page shows under **Guía** while the scenario is active (#56). It must have exactly one paragraph explaining `groupNN` and `G` (with `` `G` `` or `` `NN` `` in code), which the page replaces with the group's own names, and no other placeholders than `groupNN`, `10.53.G.` and `fd53::G:`. |
 | `ORDER` | A number for sorting the list; `blank` is 0. |
 
 All four are required, each on a line of its own, exactly `KEY="value"` with double quotes and no `"` or tab inside the value. Comments (`#`) and blank lines are fine. The file is parsed, never run, so shell syntax like `$VAR` or `$(…)` is taken literally. The web app reads it with the same rules.
@@ -136,4 +136,4 @@ just scenarios          # check and list: name, title, chapter, description
 just test-catalog       # the checks themselves, on broken examples
 ```
 
-`just scenarios` fails, listing every problem, if a scenario has a bad name, no `scenario.env` or `setup.sh`, a missing, unknown or repeated key, a non-numeric `ORDER`, a `CHAPTER` that isn't in the book, or a script with a bash syntax error, or if `blank` is missing. The web image's build will run the same check (#56).
+The web image's build runs the same check, so it fails too. `just scenarios` fails, listing every problem, if a scenario has a bad name, no `scenario.env` or `setup.sh`, a missing, unknown or repeated key, a non-numeric `ORDER`, a `CHAPTER` that isn't in the book, or a script with a bash syntax error, or if `blank` is missing.

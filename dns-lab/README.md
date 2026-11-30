@@ -89,6 +89,7 @@ just group=3 scenario-solve                 # bring group03 to the end, as the g
 - **What it doesn't touch**: anything outside those directories (packages, other files), the passwords, the web page, the certificate, `lab.`'s key. Nodes keep their rndc key. Stopped nodes are started.
 - It takes a few seconds per group, groups in parallel. A failure names the group and node (`group03-1: signing/setup.sh failed`); the other groups are still provisioned, the active scenario stays the old one, and the backup is there to restore.
 - The active scenario is in `state/scenario`, and in backups; a lab created before #54 has none and runs `blank`.
+- **Guía** in the web page shows the active scenario's chapter, and changes as soon as you switch (#56). As instructor, Guía has a menu to preview any scenario's guide, for any group. A lab created before #56 needs its web container recreated for this (`just build`, then `docker rm -f dnslab-web && just _web`).
 
 ### Module 6: changing a group's delegation
 
