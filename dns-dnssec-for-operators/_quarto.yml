@@ -37,6 +37,8 @@ book:
     - 07-DNSSEC-Avanzado.qmd
     - 08-Guia-del-Laboratorio.qmd
     - 09-Lab-Transferencias-TSIG.qmd
+    - 10-Lab-Firma-y-DS.qmd
+    - 11-Lab-Hidden-Signer.qmd
 format:
   pdf:
     toc: true

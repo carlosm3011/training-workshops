@@ -12,6 +12,8 @@ Configuration (environment, set by the justfile):
   DNSLAB_NETWORK         Docker network whose addresses are shown (dns-lab)
   DNSLAB_BRANDING        directory with the login page's logos, title.txt and
                          intro.txt (/run/dnslab/branding); may be empty
+  DNSLAB_SCENARIO        file holding the active scenario's name
+                         (/run/dnslab/scenario); missing means blank
 """
 
 import asyncio
@@ -162,21 +164,35 @@ def index(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    return templates.TemplateResponse(request, "index.html", {"user": user, "groups": visible_groups(user)})
+    return templates.TemplateResponse(request, "index.html", {
+        "user": user, "groups": visible_groups(user), "scenario": GUIDES["scenarios"][active_scenario()]})
 
 
 def visible_groups(user: str) -> list[str]:
     return sorted(g for g in CREDENTIALS if GROUP_RE.match(g)) if user == "instructor" else [user]
 
 
-# The lab guide (#32): the book's chapter, rendered when the image is built
-# (guide/render.py), with groupNN/G placeholders that personalize() fills in.
-GUIDE = (HERE.parent / "guide.html").read_text(encoding="utf-8")
+# The lab guides (#32, #56): the book's common chapter and each scenario's,
+# rendered when the image is built (guide/render.py), with groupNN/G
+# placeholders that personalize() fills in. guides/index.json maps each
+# scenario to its title and chapter.
+GUIDES_DIR = HERE.parent / "guides"
+GUIDES = json.loads((GUIDES_DIR / "index.json").read_text(encoding="utf-8"))
+CHAPTERS = {p.stem: p.read_text(encoding="utf-8") for p in GUIDES_DIR.glob("*.html")}
+SCENARIO_FILE = Path(os.environ.get("DNSLAB_SCENARIO", "/run/dnslab/scenario"))
 
 
-@app.get("/guide", response_class=HTMLResponse)
-def guide_page(request: Request, group: str = ""):
-    """A group gets its own copy; the instructor picks a group, or none for the placeholders."""
+def active_scenario() -> str:
+    """The scenario the lab runs, read on each request so a switch shows at once."""
+    try:
+        name = SCENARIO_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        name = ""
+    return name if name in GUIDES["scenarios"] else "blank"
+
+
+def guide_response(request: Request, chapter: str, scenario: str, group: str, common: bool):
+    """A group always gets its own copy; the instructor picks a group, or none for the placeholders."""
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
@@ -185,10 +201,28 @@ def guide_page(request: Request, group: str = ""):
         group = user
     elif group and group not in groups:
         raise HTTPException(status_code=404, detail="no such group")
-    text = personalize(GUIDE, group) if group else GUIDE
-    return templates.TemplateResponse(
-        request, "guide.html", {"user": user, "groups": groups, "group": group, "guide": Markup(text)}
-    )
+    text = CHAPTERS[chapter]
+    return templates.TemplateResponse(request, "guide.html", {
+        "user": user, "groups": groups, "group": group, "guide": Markup(personalize(text, group) if group else text),
+        "scenario": scenario, "scenarios": GUIDES["scenarios"], "active": active_scenario(),
+        "chapter": chapter, "common_chapter": GUIDES["common"], "common": common,
+    })
+
+
+@app.get("/guide", response_class=HTMLResponse)
+def guide_page(request: Request, group: str = "", scenario: str = ""):
+    """The active scenario's guide; the instructor can view any scenario's."""
+    if current_user(request) != "instructor" or not scenario:
+        scenario = active_scenario()
+    elif scenario not in GUIDES["scenarios"]:
+        raise HTTPException(status_code=404, detail="no such scenario")
+    return guide_response(request, GUIDES["scenarios"][scenario]["chapter"], scenario, group, common=False)
+
+
+@app.get("/guide/lab", response_class=HTMLResponse)
+def guide_common(request: Request, group: str = ""):
+    """The common chapter (El laboratorio), whatever the scenario."""
+    return guide_response(request, GUIDES["common"], active_scenario(), group, common=True)
 
 
 # The login page's branding (#50): state/branding/ on the host. Read on each

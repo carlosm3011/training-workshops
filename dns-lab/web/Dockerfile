@@ -2,14 +2,17 @@
 # mounted, so it can manage the lab's containers and run nsupdate in the
 # master with docker exec; it is not attached to the dns-lab network.
 
-# The lab guide (#32), rendered from the book's chapter. `just build` passes
-# the book's directory as the build context named "book".
+# The lab guides (#32, #56), rendered from the book's chapters: the common
+# one and each scenario's. `just build` passes the book's directory and
+# dns-lab/scenarios as the build contexts "book" and "scenarios"; the
+# scenario catalog is checked here, so a bad one fails the build.
 FROM python:3.12-slim AS guide
 RUN pip install --no-cache-dir markdown-it-py==4.2.0 mdit-py-plugins==0.6.1
 WORKDIR /build
 COPY app/guide.py guide/render.py ./
-COPY --from=book 08-Guia-del-Laboratorio.md ./
-RUN python render.py 08-Guia-del-Laboratorio.md guide.html
+COPY --from=book *.md ./book/
+COPY --from=scenarios . ./scenarios/
+RUN python render.py book scenarios guides
 
 FROM python:3.12-slim
 
@@ -19,7 +22,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
-COPY --from=guide /build/guide.html ./guide.html
+COPY --from=guide /build/guides ./guides
 
 # xterm.js for the terminals (#9), served from the image rather than a CDN
 # so students' browsers only need to reach the lab. Pinned by checksum.

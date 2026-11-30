@@ -2,7 +2,9 @@
 
 Este laboratorio lleva al terreno la primera mitad del módulo 3: un servidor primario y dos secundarios para tu zona, con transferencias autenticadas con TSIG y NOTIFY. No hay DNSSEC todavía; eso viene en el laboratorio de firma.
 
-Cómo entrar al laboratorio, la página, las terminales y las diferencias generales con el libro están en el capítulo 08 ("Guía del laboratorio"). Como allí, `groupNN` es tu grupo con dos dígitos y `G` el mismo número sin el cero (`group03`, `10.53.3.10`).
+Cómo entrar al laboratorio, la página, las terminales y las diferencias generales con el libro están en el capítulo 08 ("El laboratorio").
+
+Como allí, `groupNN` es tu grupo con dos dígitos y `G` el mismo número sin el cero: el grupo 3 tiene la zona `group03.lab.` y su primer nodo es `10.53.3.10`.
 
 ## Objetivo y punto de partida
 
