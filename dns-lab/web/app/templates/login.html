@@ -1,15 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Ingresar · Laboratorio DNS{% endblock %}
+{% block title %}Ingresar · {{ brand.title or "Laboratorio DNS" }}{% endblock %}
 {% block main %}
-<form class="login" method="post" action="/login">
-  <h2>Ingresar</h2>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <label>Usuario
-    <input name="username" autocomplete="username" placeholder="group01" required autofocus>
-  </label>
-  <label>Contraseña
-    <input name="password" type="password" autocomplete="current-password" required>
-  </label>
-  <button type="submit">Ingresar</button>
-</form>
+<div class="login-page">
+  {% if brand.logos %}
+  <div class="brand-logos">
+    {% for logo in brand.logos %}<img src="/branding/{{ logo.file | urlencode }}" alt="{{ logo.alt }}">{% endfor %}
+  </div>
+  {% endif %}
+  {% if brand.title %}<p class="brand-title">{{ brand.title }}</p>{% endif %}
+
+  <form class="login" method="post" action="/login">
+    <h2>Ingresar al laboratorio</h2>
+    <p class="intro">{{ brand.intro or "Tu usuario y tu contraseña te los da el instructor: un usuario por grupo, como group01." }}</p>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <label for="username">Usuario</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+      placeholder="group01" value="{{ username }}" required {% if not username %}autofocus{% endif %}>
+    <label for="password">Contraseña</label>
+    <div class="password">
+      <input id="password" name="password" type="password" autocomplete="current-password" required
+        {% if username %}autofocus{% endif %}>
+      <button type="button" id="show-password" aria-controls="password" aria-pressed="false">Mostrar</button>
+    </div>
+    <p id="caps" class="hint" hidden>Bloq Mayús está activado.</p>
+    <button type="submit">Ingresar</button>
+  </form>
+</div>
+<script src="/static/login.js"></script>
 {% endblock %}

@@ -56,7 +56,7 @@ Es la misma lógica que DNSSEC, a otra escala: confías en una clave porque la c
 
 ### La página
 
-Ingresa con tu usuario y contraseña. La sesión dura 12 horas; **Salir** la cierra.
+Ingresa con tu usuario y contraseña; **Mostrar**, junto a la contraseña, deja ver lo que escribes. La sesión dura 12 horas; **Salir** la cierra.
 
 La página tiene dos pestañas: **Nodos**, la que se abre primero, y **Registrador**.
 

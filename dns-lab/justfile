@@ -39,6 +39,9 @@ master_image := "dnslab-master"
 master_name := "dnslab-master"
 web_image := "dnslab-web"
 web_name := "dnslab-web"
+# The web image renders the lab guide from the book's chapter (#32), so its
+# build gets the book's directory as the build context "book".
+web_build := "--build-context book=../dns-dnssec-for-operators web"
 # The web app listens on the host's loopback only, for the tests and SSH
 # tunnels; Caddy is the public entry point.
 web_port := "8080"
@@ -50,7 +53,9 @@ caddy_name := "dnslab-caddy"
 inotify_instances := "8192"
 inotify_watches := "524288"
 sysctl_conf := "/etc/sysctl.d/90-dns-lab.conf"
-# What of state/ makes up an environment (backed up, restored, torn down); not backups/.
+# What of state/ makes up an environment (backed up, restored, torn down); not
+# backups/, nor branding/ (the login page's logos and texts, #50, kept across
+# environments).
 state_items := "env credentials nodes master shared web caddy"
 # systemd as PID 1 without --privileged: images/node/dnslab-init.sh
 # remounts the container's own cgroup subtree read-write, which needs
@@ -76,9 +81,9 @@ init: _check
     fi
     just _inotify
     trap 'echo "init failed; the environment is incomplete. See just status." >&2' ERR
-    for image in {{node_image}}:images/node {{master_image}}:images/master {{web_image}}:web; do
-        docker image inspect "${image%%:*}" >/dev/null 2>&1 || docker build -q -t "${image%%:*}" "${image#*:}" >/dev/null
-    done
+    docker image inspect {{node_image}} >/dev/null 2>&1 || docker build -q -t {{node_image}} images/node >/dev/null
+    docker image inspect {{master_image}} >/dev/null 2>&1 || docker build -q -t {{master_image}} images/master >/dev/null
+    docker image inspect {{web_image}} >/dev/null 2>&1 || docker build -q -t {{web_image}} {{web_build}} >/dev/null
     docker image inspect {{caddy_image}} >/dev/null 2>&1 || docker pull -q {{caddy_image}} >/dev/null
     echo "images ready"
     just _network >/dev/null
@@ -113,7 +118,7 @@ destroy: _check
     echo "This removes the dns-lab environment on this host:"
     echo "  containers ($(echo "$found" | grep -c '^container ' || true)): $(list container)"
     echo "  networks: $(list network)"
-    echo "  everything under {{state}} except backups/"
+    echo "  everything under {{state}} except backups/ and branding/"
     if [ "{{images}}" = true ]; then echo "  the lab images"; fi
     if [ "{{skip_backup}}" != true ]; then echo "It runs 'just backup' first."; else echo "No backup (skip_backup=true)."; fi
     if [ "{{yes}}" != true ]; then
@@ -210,7 +215,7 @@ credentials:
 build:
     docker build -t {{node_image}} images/node
     docker build -t {{master_image}} images/master
-    docker build -t {{web_image}} --build-context book=../dns-dnssec-for-operators web
+    docker build -t {{web_image}} {{web_build}}
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
@@ -400,6 +405,30 @@ test-web: build
     api() { curl -s -o "$tmp/body" -w '%{http_code}' -b "$tmp/$1" -X "$2" "$url$3" > "$tmp/status"; cat "$tmp/body"; }
     names() { python3 -c 'import json, sys; print(" ".join(n["name"] for n in json.load(sys.stdin)["nodes"]))'; }
     state_of() { api "$1" GET /api/nodes | python3 -c 'import json, sys; print({n["name"]: n["status"] for n in json.load(sys.stdin)["nodes"]}[sys.argv[1]])' "$2"; }
+
+    # Login page (#50): large form; branding/ starts with the default LACNIC logo
+    page=$(curl -s "$url/login")
+    grep -q 'id="show-password"' <<<"$page" && grep -q 'te los da el instructor' <<<"$page" \
+        && grep -q '<img src="/branding/10-lacnic.png" alt="lacnic">' <<<"$page" && cmp -s branding/10-lacnic.png "$root/branding/10-lacnic.png" \
+        && ok "login page: show-password button, default intro, the default LACNIC logo" || fail "login page defaults"
+    rm -f "$root/branding/"*
+    ! curl -s "$url/login" | grep -q '/branding/' && ok "with branding/ emptied, no logos" || fail "logo shown from an empty branding/"
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n' > "$root/branding/10-lacnic.svg"
+    echo "DNS y DNSSEC para Operadores" > "$root/branding/title.txt"
+    echo "Curso de prueba." > "$root/branding/intro.txt"
+    page=$(curl -s "$url/login")
+    grep -q '<img src="/branding/10-lacnic.svg" alt="lacnic">' <<<"$page" && grep -q 'DNS y DNSSEC para Operadores' <<<"$page" \
+        && grep -q 'Curso de prueba.' <<<"$page" \
+        && ok "branding/ shows on the login page without a restart: logo, title, intro" || fail "branding not shown"
+    hdr=$(curl -s -D - -o /dev/null "$url/branding/10-lacnic.svg")
+    grep -qi '^content-type: image/svg+xml' <<<"$hdr" && grep -qi '^content-security-policy:.*sandbox' <<<"$hdr" \
+        && [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/branding/title.txt")" = 404 ] \
+        && [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/branding/..%2Fcredentials")" = 404 ] \
+        && ok "logos are served sandboxed; nothing else in branding/ or outside it" || fail "branding files: $hdr"
+    rm -f "$root/branding/"*
+    [ "$(curl -s -o "$tmp/body" -w '%{http_code}' --data-urlencode username=group01 --data-urlencode password=wrong "$url/login")" = 401 ] \
+        && grep -q 'value="group01"' "$tmp/body" && grep -q 'role="alert"' "$tmp/body" \
+        && ok "a failed login keeps the user name and shows the error" || fail "failed login page"
 
     [ "$(login group01 wrong-password)" = 401 ] && [ "$(login nobody "$(pass group01)")" = 401 ] \
         && ok "wrong password or unknown user rejected" || fail "bad login accepted"
@@ -792,7 +821,7 @@ test-destroy: build
     fail() { echo "FAIL $*" >&2; exit 1; }
     gone() {
         [ -z "$(docker ps -aq --filter label=dnslab.role)" ] && ! docker network ls --format '{{{{.Name}}' | grep '^dns-lab' >/dev/null \
-            && [ "$(ls -A "{{state}}")" = backups ]
+            && [ "$(ls -A "{{state}}" | grep -vx branding)" = backups ]
     }
 
     out=$(just destroy </dev/null) && echo "$out" | grep 'nothing to destroy' >/dev/null \
@@ -814,7 +843,7 @@ test-destroy: build
 
     out=$(echo yes | just destroy)
     echo "$out" | sed 's/^/     /'
-    gone && ok "after destroy: no lab containers or networks, only backups/ under state/" || fail "left behind: $(just _existing; ls -A "{{state}}")"
+    gone && ok "after destroy: no lab containers or networks, only backups/ (and branding/) under state/" || fail "left behind: $(just _existing; ls -A "{{state}}")"
     [ "$(new | wc -l)" = 1 ] && tar -tzf "{{state}}/backups/$(new)" | grep -xF nodes/group01-0/etc-bind/dnslab-test-marker >/dev/null \
         && ok "destroy backed up first: $(new) has group01-0's files" || fail "no backup with the environment's files: $(new)"
     docker image inspect {{node_image}} {{master_image}} {{web_image}} {{caddy_image}} >/dev/null && ok "images kept" || fail "images removed"
@@ -848,7 +877,7 @@ _existing:
     done
 
 # Remove every lab container, the networks and everything under state/
-# except backups/. destroy wraps it with a confirmation and a backup.
+# except backups/ and branding/. destroy wraps it with a confirmation and a backup.
 [private]
 _teardown:
     #!/usr/bin/env bash
@@ -856,7 +885,7 @@ _teardown:
     ids=$(docker ps -aq --filter label=dnslab.role)
     [ -z "$ids" ] || docker rm -f $ids >/dev/null
     docker network rm {{network}} {{uplink}} {{front}} >/dev/null 2>&1 || true
-    [ ! -d "{{state}}" ] || sudo find "{{state}}" -mindepth 1 -maxdepth 1 ! -name backups -exec rm -rf {} +
+    [ ! -d "{{state}}" ] || sudo find "{{state}}" -mindepth 1 -maxdepth 1 ! -name backups ! -name branding -exec rm -rf {} +
 
 # Remove the lab images (destroy images=true); init builds or pulls them again.
 [private]
@@ -966,11 +995,15 @@ _credentials root=state:
 # with the Docker socket mounted.
 [private]
 _web root=state:
+    @# The login page's branding (#50): seeded with the defaults in branding/
+    @# (the LACNIC logo) when it doesn't exist yet; after that it's the instructor's.
+    @[ -d "{{root}}/branding" ] || { mkdir -p "{{root}}/branding" && cp branding/* "{{root}}/branding/"; }
     @docker run -d --name {{web_name}} --restart unless-stopped \
         --network {{front}} -p 127.0.0.1:{{web_port}}:8000 \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v "{{root}}/credentials:/run/dnslab/credentials:ro" \
         -v "{{root}}/web/session-secret:/run/dnslab/session-secret:ro" \
+        -v "{{root}}/branding:/run/dnslab/branding:ro" \
         -e DNSLAB_CREDENTIALS=/run/dnslab/credentials \
         -e DNSLAB_SESSION_SECRET=/run/dnslab/session-secret \
         -e DNSLAB_NETWORK={{network}} \

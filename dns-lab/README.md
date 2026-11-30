@@ -35,7 +35,28 @@ just cert                  # the certificate's SHA-256 fingerprint
 - Hand each group its line from `just credentials` and the URL, `https://<host>/`. The `instructor` login sees every node and the master, and its **Registrador** tab has a menu to act for any group.
 - Show the students the fingerprint from `just cert`: until #11, the certificate is self-signed, and the student guide tells them to compare the fingerprint before accepting the browser's warning.
 - Point the students to the student guide, chapter 08 of the book ([08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md), also in the book's PDF, and under **Guía** in the web page with each group's own names and addresses; the instructor picks a group there).
+- Optionally, brand the login page for the course: put logos and texts in `state/branding/` (see [Branding the login page](#branding-the-login-page)).
 - Log in once as a group yourself and open a terminal, to check the page end to end from the students' network.
+
+### Branding the login page
+
+The login page shows whatever is in `state/branding/` on the lab host (#50). The web container's first start creates it with the defaults from `dns-lab/branding/`, the LACNIC logo (`10-lacnic.png`); from then on it's yours: add logos next to it, replace it, or empty the directory for no logos (it isn't seeded again while it exists). Without `title.txt` or `intro.txt` the page uses its default texts. The app reads it on every request, so changes show at once, with no restart. `destroy` keeps it, so a course's branding survives rebuilding the lab; backups don't include it.
+
+| File | Shown |
+|---|---|
+| `*.svg`, `*.png`, `*.jpg`, `*.webp` | Logos, in a row above the login box, in filename order (`10-lacnic.svg`, `20-sponsor.png`). The name without its number prefix is the alt text. |
+| `title.txt` | The course or event name above the box, and in the browser tab (first line). |
+| `intro.txt` | Replaces the line under **Ingresar al laboratorio** that says who hands out the credentials. |
+
+```sh
+mkdir -p state/branding
+cp ~/lacnic-logo.svg state/branding/10-lacnic.svg
+echo "DNS y DNSSEC para Operadores · LACNIC 46" > state/branding/title.txt
+```
+
+Seeing the LACNIC logo again after deleting it: `cp branding/10-lacnic.png state/branding/`.
+
+A lab created before #50 has no `branding/` mount: recreate the web container to get it (`just build`, then `docker rm -f dnslab-web && just _web`).
 
 ### During a course
 
@@ -210,6 +231,7 @@ images/node/    node image: Ubuntu 24.04, systemd, bind9 (see its README)
 images/master/  master image: NAT gateway, lab. zone, resolver (see its README)
 web/            web page: login, node list, controls, terminals, NS/glue and DS forms (see its README)
 caddy/          Caddyfile: HTTPS for the web page on ports 80 and 443
+branding/       the login page's default branding, copied to state/branding/ when that's created (the LACNIC logo)
 state/          generated per environment, gitignored:
   env                 the environment's group count and host, written by init
   nodes/<container>/  each node's bind mount (/etc/bind, /var/cache/bind, /var/lib/bind)
@@ -219,6 +241,7 @@ state/          generated per environment, gitignored:
   web/session-secret  signs the web page's session cookies
   caddy/              the web page's self-signed certificate and key, until #11
   backups/            tarballs from `just backup` (never removed by the recipes)
+  branding/           the login page's logos, title.txt and intro.txt (#50; seeded from branding/, kept by destroy, not backed up)
 ```
 
 Directories marked with an issue number are created by that issue.
@@ -254,7 +277,7 @@ Directories marked with an issue number are created by that issue.
 
 ## Web page
 
-The page is at `https://<host>/` (`https://kobe.labs.lacnic.net/` by default): Caddy (`dnslab-caddy`) listens on ports 443 and 80, redirects HTTP to HTTPS and proxies to `dnslab-web` over a small bridge network, `dns-lab-front`, which the lab can't reach. Until Let's Encrypt (#11), the certificate is self-signed, generated per environment for `host` and valid for a year, so students accept the browser's warning once. `just cert` prints its SHA-256 fingerprint, so you can tell students what the warning should show. `dnslab-web` itself only listens on `127.0.0.1:8080`, for the tests and SSH tunnels. Groups log in with the passwords from `just credentials` and see only their own nodes; the instructor sees everything. Clicking a node's name opens a root shell on it in a new tab. Below the nodes, a registrar section edits the group's delegation (NS and glue) and its DS records in `lab.`. See [web/README.md](web/README.md).
+The page is at `https://<host>/` (`https://kobe.labs.lacnic.net/` by default): Caddy (`dnslab-caddy`) listens on ports 443 and 80, redirects HTTP to HTTPS and proxies to `dnslab-web` over a small bridge network, `dns-lab-front`, which the lab can't reach. Until Let's Encrypt (#11), the certificate is self-signed, generated per environment for `host` and valid for a year, so students accept the browser's warning once. `just cert` prints its SHA-256 fingerprint, so you can tell students what the warning should show. `dnslab-web` itself only listens on `127.0.0.1:8080`, for the tests and SSH tunnels. Groups log in with the passwords from `just credentials` (on a login page that can carry the course's logos, see [Branding the login page](#branding-the-login-page)) and see only their own nodes; the instructor sees everything. Clicking a node's name opens a root shell on it in a new tab. A **Registrador** tab edits the group's delegation (NS and glue) and its DS records in `lab.`. See [web/README.md](web/README.md).
 
 ## DNS names in the lab
 
