@@ -136,10 +136,12 @@ just status         # show the parameters and the environment's containers
 just init           # create a new environment
 just credentials    # print the web page's passwords
 just cert           # print the web page's certificate: path, expiry, SHA-256 fingerprint
+just scenarios      # list the lab scenarios (see scenarios/README.md); fails if the catalog has a problem
 just backup         # save every node's config, zones and keys, the master's state and the passwords
 just restore FILE   # put a backup back into a matching environment
 just destroy        # ask, back up, then remove the environment completely
 just build          # build the lab images
+just test-catalog   # check the scenario catalog's validation on broken copies; needs no lab
 just test-node      # boot a throwaway node and check it
 just test-net       # bring up master + 2 groups, check addressing and routing, tear down
 just test-master    # bring up master + group01, check lab., the resolver and DS publishing, tear down
@@ -231,6 +233,7 @@ images/node/    node image: Ubuntu 24.04, systemd, bind9 (see its README)
 images/master/  master image: NAT gateway, lab. zone, resolver (see its README)
 web/            web page: login, node list, controls, terminals, NS/glue and DS forms (see its README)
 caddy/          Caddyfile: HTTPS for the web page on ports 80 and 443
+scenarios/      the lab scenarios (M1): one directory per scenario, catalog.sh (see its README)
 branding/       the login page's default branding, copied to state/branding/ when that's created (the LACNIC logo)
 state/          generated per environment, gitignored:
   env                 the environment's group count and host, written by init
