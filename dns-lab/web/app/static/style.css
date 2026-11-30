@@ -70,27 +70,54 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.link { border: none; background: none; color: var(--accent); padding: 0; }
 
+/* Login page (#50): a large card, room for logos above it. */
+.login-page { display: grid; justify-items: center; gap: 1.25rem; margin: 2.5rem auto; }
+.brand-logos { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1.5rem 2.5rem; }
+.brand-logos img { max-height: 72px; max-width: min(240px, 70vw); object-fit: contain; }
+.brand-title { margin: 0; font-size: 1.5rem; font-weight: 600; text-align: center; }
 .login {
-  max-width: 22rem;
-  margin: 3rem auto;
-  padding: 1.5rem;
+  width: min(100%, 30rem);
+  padding: 2rem;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.08);
   display: grid;
-  gap: 0.9rem;
+  gap: 0.6rem;
+  font-size: 1.15rem;
 }
-.login h2 { margin: 0; }
-.login label { display: grid; gap: 0.25rem; font-size: 0.9rem; color: var(--muted); }
+.login h2 { margin: 0; font-size: 1.6rem; }
+.login .intro { margin: 0 0 0.5rem; color: var(--muted); font-size: 1rem; }
+.login label { margin-top: 0.4rem; font-weight: 600; }
 .login input {
+  width: 100%;
   font: inherit;
-  padding: 0.45rem 0.6rem;
+  font-size: 1.25rem;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
 }
-.login button[type=submit] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.login input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.login .password { display: flex; gap: 0.5rem; }
+.login .password input { flex: 1; min-width: 0; }
+.login .password button { font-size: 1rem; padding: 0 0.9rem; }
+.login .error { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid var(--accent); border-radius: 8px; font-size: 1rem; }
+.login #caps { margin: 0; color: var(--accent); }
+.login button[type=submit] {
+  margin-top: 0.8rem;
+  padding: 0.8rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+@media (max-width: 480px) {
+  .login-page { margin: 1rem auto; }
+  .login { padding: 1.25rem; }
+}
 .error { color: var(--accent); }
 
 @media (max-width: 720px) {

@@ -10,6 +10,8 @@ Configuration (environment, set by the justfile):
                          per line, names "instructor" and "groupNN"
   DNSLAB_SESSION_SECRET  path to a file holding the session-signing secret
   DNSLAB_NETWORK         Docker network whose addresses are shown (dns-lab)
+  DNSLAB_BRANDING        directory with the login page's logos, title.txt and
+                         intro.txt (/run/dnslab/branding); may be empty
 """
 
 import asyncio
@@ -30,7 +32,7 @@ import dns.rdatatype
 import docker
 from docker.errors import APIError, NotFound
 from fastapi import Body, FastAPI, Form, HTTPException, Request, WebSocket
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -189,9 +191,47 @@ def guide_page(request: Request, group: str = ""):
     )
 
 
+# The login page's branding (#50): state/branding/ on the host. Read on each
+# request, so a new logo or title shows without restarting the app.
+BRANDING = Path(os.environ.get("DNSLAB_BRANDING", "/run/dnslab/branding"))
+LOGO_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def branding() -> dict:
+    def text(name: str) -> str:
+        try:
+            return (BRANDING / name).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    try:
+        files = sorted(p.name for p in BRANDING.iterdir() if p.is_file() and p.suffix.lower() in LOGO_TYPES)
+    except OSError:
+        files = []
+    # Logos in filename order; the alt text is the name: 10-lacnic.svg -> "lacnic".
+    logos = [{"file": f, "alt": re.sub(r"^\d+[-_ ]*", "", f.rsplit(".", 1)[0]).replace("-", " ").replace("_", " ")} for f in files]
+    return {"title": text("title.txt").split("\n")[0], "intro": text("intro.txt"), "logos": logos}
+
+
+def login_page(request: Request, error: str | None = None, username: str = "", status_code: int = 200):
+    return templates.TemplateResponse(
+        request, "login.html", {"error": error, "username": username, "brand": branding()}, status_code=status_code)
+
+
+@app.get("/branding/{name}")
+def branding_file(name: str):
+    """A logo for the login page; only files branding() lists, nothing else in the directory."""
+    if name not in {logo["file"] for logo in branding()["logos"]}:
+        raise HTTPException(status_code=404, detail="not found")
+    # An SVG opened directly could run script in the page's origin: sandbox it.
+    return FileResponse(BRANDING / name, media_type=LOGO_TYPES[Path(name).suffix.lower()], headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "Cache-Control": "no-cache"})
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"error": None})
+    return login_page(request)
 
 
 @app.post("/login")
@@ -200,8 +240,8 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     # Compare against a dummy for unknown users so timing doesn't reveal names.
     ok = secrets.compare_digest(password.encode(), (expected or secrets.token_hex(16)).encode())
     if expected is None or not ok:
-        return templates.TemplateResponse(
-            request, "login.html", {"error": "Usuario o contraseña incorrectos."}, status_code=401)
+        return login_page(request, "Usuario o contraseña incorrectos. Revisa las mayúsculas y vuelve a intentarlo.",
+                          username.strip(), status_code=401)
     request.session.clear()
     request.session["user"] = username.strip()
     return RedirectResponse("/", status_code=303)
