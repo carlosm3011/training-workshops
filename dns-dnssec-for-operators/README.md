@@ -29,7 +29,7 @@ El espíritu del curso es promover la experimentación: ninguna cantidad de lect
 8. [El laboratorio](08-Guia-del-Laboratorio.md): cómo usar el laboratorio del curso ([dns-lab](../dns-lab/README.md)), común a todos sus escenarios
 9. [Laboratorio: transferencias seguras con TSIG](09-Lab-Transferencias-TSIG.md): el escenario `tsig` del laboratorio, primario y secundarios con TSIG y NOTIFY
 10. [Laboratorio: firma de la zona y publicación del DS](10-Lab-Firma-y-DS.md): el módulo 4 en el laboratorio (escenario `signing`, #60)
-11. [Laboratorio: hidden signer](11-Lab-Hidden-Signer.md): el módulo 6 en el laboratorio (escenario `hidden-signer`, #61)
+11. [Laboratorio: hidden signer](11-Lab-Hidden-Signer.md): los módulos 3, 4 y 6 de punta a punta, desde nodos en blanco (escenario `hidden-signer`, #61)
 
 ## Materiales
 

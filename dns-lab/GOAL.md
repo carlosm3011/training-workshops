@@ -66,7 +66,7 @@ Chosen while planning and written into the issues; change them here first if nee
 
 Agreed on 2026-11-30, milestone **M1-Lab-Scenarios** (#53–#61).
 
-- **A scenario is a guide plus a starting state.** Each one prepares what it doesn't teach (e.g. "zone signing" starts with primary, secondaries and TSIG working). The first ones: secure zone transfers with TSIG (#59), zone signing and the DS (#60), the full hidden signer roadmap (#61).
+- **A scenario is a guide plus a starting state.** Each one prepares what it doesn't teach (e.g. "zone signing" starts with primary, secondaries and TSIG working). The first ones: secure zone transfers with TSIG (#59, from blank), zone signing and the DS (#60, from the end of TSIG), and the full hidden signer roadmap (#61): self-contained, from blank nodes through TSIG, signing, the DS and the hidden signer in one session, its chapter repeating the steps of the other two rather than starting where signing ends (decided 2026-11-30).
 - **Starting states are scripted:** shell run by `just` recipes, and by the web page through the same code. Deterministic, with no manual or LLM steps.
 - **Choosing:** the instructor picks the scenario at `init`, and can switch later by recipe or from the web page. One scenario for the whole lab at a time, not per group.
 - **Students see only the active scenario's guide.** Guides are book chapters (single source, also in the PDF), rendered into the page as today.

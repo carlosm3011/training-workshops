@@ -98,6 +98,7 @@ Montevideo, 7 de agosto de 2026.
 - Romper la cadena a propósito (sin DS, DS equivocado, `+cdflag`) y arreglarla
 
 ## 11. Laboratorio: hidden signer
+- El camino completo en una sesión, desde nodos en blanco: la zona con TSIG, la firma con KASP y el DS, y el hidden signer
 - El signer sale del conjunto NS y de la delegación en `lab.`, y deja de responder consultas
 - Los secundarios como únicos servidores públicos, aceptando NOTIFY solo del signer
 - Verificar que la validación no cambia

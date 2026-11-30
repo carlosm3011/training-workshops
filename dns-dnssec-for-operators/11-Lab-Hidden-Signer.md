@@ -1,16 +1,19 @@
 # 11 - Laboratorio: hidden signer
 
-Este laboratorio lleva al terreno el módulo 6: el servidor que firma deja de ser público, y solo los secundarios responden por la zona. Cómo entrar al laboratorio y la página están en el capítulo 08.
+Este laboratorio recorre el camino completo de los módulos 3, 4 y 6, en una sola sesión: desde nodos en blanco hasta una zona firmada cuyo servidor de firma deja de ser público, y solo los secundarios responden por ella. Cómo entrar al laboratorio y la página están en el capítulo 08.
 
 Como en el capítulo 08, `groupNN` es tu grupo con dos dígitos y `G` el mismo número sin el cero: el grupo 3 tiene la zona `group03.lab.` y su primer nodo es `10.53.3.10`.
 
 ## Objetivo y punto de partida
 
-Al empezar, tu zona está como al final del capítulo 10: `groupNN-0` la firma con KASP (firma inline) y es el primario, `groupNN-1` y `groupNN-2` son secundarios con TSIG, y el DS de tu KSK está publicado en `lab.`, así que la cadena de confianza está completa.
+Al empezar, tus tres nodos están en blanco: BIND instalado y corriendo, sin zonas, y `lab.` delega tu zona a `ns0`, `ns1` y `ns2`. El recorrido tiene dos partes:
+
+1. **La zona firmada**: un primario y dos secundarios con TSIG y NOTIFY, la firma con KASP en el primario y el DS publicado en `lab.`. Son los pasos de los capítulos 09 y 10; mientras este capítulo no los incluya, síguelos allí y vuelve aquí con la cadena de confianza completa (`delv-lab` dice `fully validated`).
+2. **El hidden signer**, a partir de esa zona: los pasos de este capítulo.
 
 Objetivo: `groupNN-0` sigue firmando, pero deja de ser público: sale del conjunto NS de la zona y de la delegación en `lab.`, y deja de responder consultas. `groupNN-1` y `groupNN-2` quedan como los únicos servidores públicos.
 
-En el libro, `ns1` pasa a ser el signer y se agrega un `ns3` nuevo. En el laboratorio, `ns1` y `ns2` ya son secundarios desde el capítulo 09, así que el cambio es más simple: `ns0` pasa a llamarse `signer` y sale de la delegación.
+En el libro, `ns1` pasa a ser el signer y se agrega un `ns3` nuevo. En el laboratorio, `ns1` y `ns2` ya son secundarios desde la primera parte, así que el cambio es más simple: `ns0` pasa a llamarse `signer` y sale de la delegación.
 
 | Nodo | Antes | Después |
 | --- | --- | --- |
