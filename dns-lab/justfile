@@ -13,7 +13,12 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 groups := env("DNSLAB_GROUPS", "6")
 # Public name of the lab host: the web page's URL and certificate.
 host := env("DNSLAB_HOST", "kobe.labs.lacnic.net")
+# The lab scenario (#54, see scenarios/README.md): what init sets up, or what
+# scenario-apply switches to. scenario-reset takes the group (3, 03 or group03).
+scenario := "blank"
+group := ""
 # destroy's options: don't back up first, don't ask, also remove the images.
+# scenario-apply also takes yes=true.
 skip_backup := "false"
 yes := "false"
 images := "false"
@@ -56,7 +61,7 @@ sysctl_conf := "/etc/sysctl.d/90-dns-lab.conf"
 # What of state/ makes up an environment (backed up, restored, torn down); not
 # backups/, nor branding/ (the login page's logos and texts, #50, kept across
 # environments).
-state_items := "env credentials nodes master shared web caddy"
+state_items := "env scenario credentials nodes master shared web caddy"
 # systemd as PID 1 without --privileged: images/node/dnslab-init.sh
 # remounts the container's own cgroup subtree read-write, which needs
 # SYS_ADMIN and no AppArmor profile. NET_ADMIN lets dnslab-net set the
@@ -79,6 +84,8 @@ init: _check
         echo "See 'just status'; remove it with 'just destroy' first." >&2
         exit 1
     fi
+    [ -f "scenarios/{{scenario}}/scenario.env" ] && scenarios/catalog.sh >/dev/null \
+        || { echo "No scenario '{{scenario}}', or the catalog has a problem; see 'just scenarios'. init changed nothing." >&2; exit 1; }
     just _inotify
     trap 'echo "init failed; the environment is incomplete. See just status." >&2' ERR
     docker image inspect {{node_image}} >/dev/null 2>&1 || docker build -q -t {{node_image}} images/node >/dev/null
@@ -94,12 +101,15 @@ init: _check
     for g in $(seq 1 {{groups}}); do for n in 0 1 2; do just _node "{{state}}" $g $n; done; done
     for c in $(just groups={{groups}} _nodes); do just _wait "$c"; done
     echo "every node's named is up"
+    scenarios/apply.sh --no-reset {{scenario}} $(seq -f 'group%02g' 1 {{groups}}) >/dev/null
+    echo "{{scenario}}" > "{{state}}/scenario"
+    echo "every group is at the start of scenario {{scenario}}"
     just groups={{groups}} _credentials
     just _web
     just host={{host}} _cert
     just host={{host}} _caddy
     echo
-    echo "Environment ready: {{groups}} groups on https://{{host}}/"
+    echo "Environment ready: {{groups}} groups on https://{{host}}/, scenario {{scenario}}"
     echo "  just credentials   the passwords to hand out"
     echo "  just cert          the certificate's fingerprint (self-signed until #11)"
     echo "  just status        containers and addresses"
@@ -215,6 +225,48 @@ scenarios:
         printf '%-16s %s  (%s)\n%-16s %s\n' "$name" "$title" "$chapter" "" "$description"
     done <<<"$list"
 
+# Print the active scenario (#54).
+scenario:
+    @[ -r "{{state}}/scenario" ] || { echo "No environment, or one created before #54 (it runs blank): {{state}}/scenario is written by init." >&2; exit 1; }
+    @name=$(cat "{{state}}/scenario"); scenarios/catalog.sh | awk -F'\t' -v n="$name" '$1 == n { printf "%s  %s (%s)\n", $1, $3, $5; f = 1 } END { if (!f) print n "  (not in the catalog)" }'
+
+# Switch the lab to another scenario: back up, then put every group at its start (scenario=NAME, yes=true).
+scenario-apply: _check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -r "{{state}}/env" ] || { echo "No environment: run 'just init' first." >&2; exit 1; }
+    . "{{state}}/env"
+    [ -f "scenarios/{{scenario}}/scenario.env" ] && scenarios/catalog.sh >/dev/null \
+        || { echo "No scenario '{{scenario}}', or the catalog has a problem; see 'just scenarios'." >&2; exit 1; }
+    old=$(cat "{{state}}/scenario" 2>/dev/null || echo blank)
+    echo "This puts all $DNSLAB_GROUPS groups at the start of scenario '{{scenario}}' (now: $old):"
+    echo "  each node's BIND configuration, zones and keys are replaced, and each group's NS, glue and DS in lab."
+    echo "It runs 'just backup' first."
+    if [ "{{yes}}" != true ]; then
+        read -r -p "Type the scenario's name to go ahead: " answer
+        [ "$answer" = "{{scenario}}" ] || { echo "Nothing changed."; exit 1; }
+    fi
+    just backup
+    t0=$(date +%s)
+    scenarios/apply.sh {{scenario}} $(seq -f 'group%02g' 1 "$DNSLAB_GROUPS")
+    echo "{{scenario}}" > "{{state}}/scenario"
+    echo "scenario {{scenario}} is active ($(( $(date +%s) - t0 )) s)"
+
+# Put one group back at the active scenario's start, after a backup (group=NN).
+scenario-reset: _check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -r "{{state}}/env" ] || { echo "No environment: run 'just init' first." >&2; exit 1; }
+    . "{{state}}/env"
+    g=$(sed -E 's/^group//' <<<"{{group}}")
+    [[ $g =~ ^[0-9]+$ ]] && (( 10#$g >= 1 && 10#$g <= DNSLAB_GROUPS )) \
+        || { echo "group must be a group number from 1 to $DNSLAB_GROUPS (3, 03 or group03), got '{{group}}'" >&2; exit 1; }
+    grp=$(printf 'group%02d' $((10#$g)))
+    active=$(cat "{{state}}/scenario" 2>/dev/null || echo blank)
+    just backup
+    scenarios/apply.sh "$active" "$grp"
+    echo "$grp is back at the start of scenario $active"
+
 # Print the web page's group and instructor passwords.
 credentials:
     @[ -r "{{state}}/credentials" ] && cat "{{state}}/credentials" \
@@ -267,6 +319,136 @@ test-catalog:
     title=$(scenarios/catalog.sh "$d" "$book" | awk -F'\t' '$1 == "x" { print $3 }')
     [ ! -e "$tmp/ran" ] && [ "$title" = "\$(touch $tmp/ran) \$HOME" ] && ok "scenario.env is parsed, never run: \$(…) and \$HOME stay literal" || fail "literal: '$title'"
     echo "all catalog checks passed"
+
+# Bring up the master and groups 1-2, provision test scenarios with scenarios/apply.sh (#54): reset, setup, lab. records, isolation, idempotency, failures; tear down.
+test-provision: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{state}}/test"
+    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    if docker network inspect {{network}} >/dev/null 2>&1 || docker container inspect {{master_name}} >/dev/null 2>&1; then
+        echo "A {{network}} environment already exists on this host; test-provision needs it absent." >&2; exit 1
+    fi
+    tmp=$(mktemp -d)
+    cleanup() {
+        docker rm -f {{master_name}} "${nodes[@]}" >/dev/null 2>&1 || true
+        docker network rm {{network}} {{uplink}} {{front}} >/dev/null 2>&1 || true
+        sudo rm -rf "$root" "$tmp"
+    }
+    trap cleanup EXIT
+    cleanup; mkdir -p "$tmp"
+    just _network
+    just groups=2 _master "$root"
+    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for c in "${nodes[@]}"; do just _wait "$c"; done
+    ok() { echo "ok   $*"; }
+    fail() { echo "FAIL $*" >&2; exit 1; }
+    m() { docker exec {{master_name}} "$@"; }
+
+    # Test scenarios next to the real ones. fixture: group's zone on node 0,
+    # secondaries on 1 and 2, delegated in lab. to ns1 and ns2 only (A glue).
+    export DNSLAB_SCENARIOS="$tmp/scenarios"
+    cp -R scenarios "$DNSLAB_SCENARIOS"
+    sc() { mkdir -p "$DNSLAB_SCENARIOS/$1"; printf '%s\n' "TITLE=\"$1\"" 'DESCRIPTION="test"' 'CHAPTER="08-Guia-del-Laboratorio.md"' 'ORDER="99"' > "$DNSLAB_SCENARIOS/$1/scenario.env"; }
+    sc fixture
+    cat > "$DNSLAB_SCENARIOS/fixture/setup.sh" <<'EOF'
+    set -euo pipefail
+    if [ "$NODE" = 0 ]; then
+        printf 'zone "%s" { type primary; file "/var/lib/bind/db.%s"; allow-transfer { 10.53.%s.0/24; }; also-notify { %s; %s; }; };\n' \
+            "$ZONE" "$ZONE" "$G" "$NODE1_IPV4" "$NODE2_IPV4" > /etc/bind/named.conf.local
+        printf '$TTL 60\n@ SOA ns1 hostmaster 1 300 60 86400 60\n@ NS ns1\n@ NS ns2\nns1 A %s\nns2 A %s\nfixture TXT "%s node%s"\n' \
+            "$NODE1_IPV4" "$NODE2_IPV4" "$GROUP" "$NODE" > "/var/lib/bind/db.$ZONE"
+        chown bind:bind "/var/lib/bind/db.$ZONE"
+    else
+        printf 'zone "%s" { type secondary; primaries { %s; }; file "/var/cache/bind/db.%s"; };\n' "$ZONE" "$NODE0_IPV4" "$ZONE" > /etc/bind/named.conf.local
+    fi
+    rndc reconfig >/dev/null
+    EOF
+    printf '%s\n' 'echo "$ZONE. NS ns1.$ZONE."' 'echo "$ZONE. NS ns2.$ZONE."' 'echo "ns1.$ZONE. A $NODE1_IPV4"' 'echo "ns2.$ZONE. A $NODE2_IPV4"' > "$DNSLAB_SCENARIOS/fixture/lab.sh"
+    sc broken; printf '%s\n' '[ "$NODE" != 1 ] || { echo boom >&2; exit 1; }' > "$DNSLAB_SCENARIOS/broken/setup.sh"
+    sc badlab; echo 'true' > "$DNSLAB_SCENARIOS/badlab/setup.sh"; echo 'echo "$ZONE. MX 10 mail.$ZONE."' > "$DNSLAB_SCENARIOS/badlab/lab.sh"
+
+    # referral GROUP -> "ns… ns… | name=addr …", as lab. hands it out
+    referral() {
+        local out; out=$(m dig +norec +noall +authority +additional @127.0.0.1 "$1.lab." NS)
+        echo "$(awk '$4 == "NS" { print $5 }' <<<"$out" | sort | tr '\n' ' ')| $(awk '$4 == "A" || $4 == "AAAA" { print $1 "=" $5 }' <<<"$out" | sort | tr '\n' ' ')" | sed 's/ |/ |/; s/ $//'
+    }
+    lab_names() { m dig +norec @127.0.0.1 lab. AXFR | awk -v g="$1" '$1 ~ g && $4 != "RRSIG" && $4 != "NSEC" { print $1, $4 }' | sort -u | tr '\n' ' '; }
+    default1="ns0.group01.lab. ns1.group01.lab. ns2.group01.lab. | ns0.group01.lab.=10.53.1.10 ns0.group01.lab.=fd53::1:10 ns1.group01.lab.=10.53.1.11 ns1.group01.lab.=fd53::1:11 ns2.group01.lab.=10.53.1.12 ns2.group01.lab.=fd53::1:12"
+
+    scenarios/apply.sh --no-reset blank group01 group02 >/dev/null
+    [ "$(referral group01)" = "$default1" ] && ok "blank on fresh nodes (--no-reset, as init does): the default delegation" || fail "blank: $(referral group01)"
+
+    # What students leave behind: config, files, keys, a DS and an extra server in lab.
+    docker exec group01-0 sh -c 'echo "zone \"junk.example\" { type primary; file \"/etc/bind/db.empty\"; };" >> /etc/bind/named.conf.local; touch /var/lib/bind/junk; mkdir -p /etc/bind/keys; touch /etc/bind/keys/Kjunk; rndc reconfig'
+    docker exec group01-0 dig +norec @127.0.0.1 junk.example SOA | grep -q 'status: NOERROR' || fail "junk zone not loaded"
+    docker exec group02-0 touch /var/lib/bind/keepme
+    printf 'server 127.0.0.1\nzone lab.\nupdate add group01.lab. 60 IN DS 12345 13 2 %s\nupdate add group01.lab. 60 IN NS ns9.group01.lab.\nupdate add ns9.group01.lab. 60 IN A 10.53.1.99\nsend\n' \
+        "$(printf 'ab%.0s' $(seq 32))" | docker exec -i {{master_name}} nsupdate -k /etc/bind/dnslab-webapp.key
+    [ -n "$(m dig +short +norec @127.0.0.1 group01.lab. DS)" ] || fail "test DS not published"
+    group02_before=$(referral group02)
+    key_before=$(docker exec group01-0 sha256sum /etc/bind/rndc.key)
+
+    t0=$(date +%s%N)
+    scenarios/apply.sh fixture group01 > "$tmp/out" || fail "apply fixture: $(cat "$tmp/out")"
+    ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+    [ "$(cat "$tmp/out")" = "group01: fixture" ] || fail "apply output: $(cat "$tmp/out")"
+    for n in 0 1 2; do
+        for _ in $(seq 20); do
+            [ "$(docker exec group01-$n dig +short +norec @127.0.0.1 fixture.group01.lab. TXT)" = '"group01 node0"' ] && continue 2; sleep 0.5
+        done
+        fail "group01-$n doesn't serve fixture.group01.lab."
+    done
+    ok "fixture: group01's three nodes serve its zone (primary on -0, secondaries on -1/-2); apply took $ms ms"
+    ! docker exec group01-0 grep -q junk /etc/bind/named.conf.local && ! docker exec group01-0 test -e /var/lib/bind/junk \
+        && ! docker exec group01-0 test -e /etc/bind/keys && docker exec group01-0 dig +norec @127.0.0.1 junk.example SOA | grep -q 'status: REFUSED' \
+        && ok "the reset cleared group01-0: its zone config, files and keys are gone" || fail "leftovers on group01-0"
+    [ "$(docker exec group01-0 sha256sum /etc/bind/rndc.key)" = "$key_before" ] && docker exec group01-0 rndc status >/dev/null \
+        && ok "the node keeps its rndc key, and rndc works" || fail "rndc key changed"
+    [ "$(referral group01)" = "ns1.group01.lab. ns2.group01.lab. | ns1.group01.lab.=10.53.1.11 ns2.group01.lab.=10.53.1.12" ] \
+        && [ -z "$(m dig +short +norec @127.0.0.1 group01.lab. DS)" ] && ! lab_names group01 | grep -q ns9 && ! lab_names group01 | grep -q ns0 \
+        && ok "lab. has exactly lab.sh's records for group01: NS ns1/ns2 with A glue; the DS, ns9 and ns0's glue are gone" \
+        || fail "lab.: $(referral group01) / DS $(m dig +short +norec @127.0.0.1 group01.lab. DS) / $(lab_names group01)"
+    docker exec group01-0 dig +short www.group01.lab. A >/dev/null; docker exec group02-0 dig +short fixture.group01.lab. TXT | grep -q 'group01 node0' \
+        && ok "the lab resolver follows the new delegation (flushed)" || fail "resolver: $(docker exec group02-0 dig fixture.group01.lab. TXT)"
+    docker exec group02-0 test -e /var/lib/bind/keepme && [ "$(referral group02)" = "$group02_before" ] \
+        && ok "group02 untouched: its files and its delegation" || fail "group02 changed"
+
+    # Idempotent: the same files (names and contents; secondaries' zone file names) and the same lab. records.
+    snap() {
+        for n in 0 1 2; do
+            docker exec group01-$n sh -c 'cd / && find etc/bind var/lib/bind -type f | sort | xargs sha256sum; find var/cache/bind -type f | sort'
+        done
+        referral group01
+    }
+    before=$(snap)
+    scenarios/apply.sh fixture group01 >/dev/null || fail "second apply"
+    sleep 2
+    [ "$(snap)" = "$before" ] && ok "applying fixture twice gives the same files and lab. records" || fail "not idempotent: $(diff <(echo "$before") <(snap))"
+
+    docker stop group01-2 >/dev/null
+    scenarios/apply.sh fixture group01 >/dev/null || fail "apply with group01-2 stopped"
+    [ "$(docker inspect -f '{{{{.State.Running}}' group01-2)" = true ] \
+        && for _ in $(seq 20); do docker exec group01-2 dig +short +norec @127.0.0.1 fixture.group01.lab. TXT | grep -q node0 && break; sleep 0.5; done \
+        && docker exec group01-2 dig +short +norec @127.0.0.1 fixture.group01.lab. TXT | grep -q node0 \
+        && ok "a stopped node is started and provisioned" || fail "stopped node"
+
+    msg=$(scenarios/apply.sh broken group01 group02 2>&1) && fail "broken applied"
+    [[ $msg == *"group01-1: broken/setup.sh failed"* && $msg == *"group02-1: broken/setup.sh failed"* && $msg == *"failed for: group01 group02"* ]] \
+        && ok "a failing setup.sh is reported with group and node, and apply exits non-zero" || fail "broken: $msg"
+    msg=$(scenarios/apply.sh badlab group02 2>&1) && fail "badlab applied"
+    [[ $msg == *"only NS, DS, A and AAAA"* ]] && ok "lab.sh records other than NS/DS/A/AAAA are refused" || fail "badlab: $msg"
+    msg=$(scenarios/apply.sh nope group01 2>&1) && fail "unknown scenario applied"
+    [[ $msg == *"no scenario 'nope'"* ]] || fail "nope: $msg"
+    msg=$(scenarios/apply.sh blank group1 2>&1) && fail "bad group name applied"
+    [[ $msg == *"not a group name: group1"* ]] || fail "group1: $msg"
+    msg=$(scenarios/apply.sh blank group03 2>&1) && fail "missing group applied"
+    [[ $msg == *"group03-0: no such container"* ]] && ok "unknown scenarios, bad group names and missing containers are refused" || fail "group03: $msg"
+
+    scenarios/apply.sh blank group01 group02 >/dev/null && [ "$(referral group01)" = "$default1" ] \
+        && [ "$(docker exec group01-0 grep -c '^zone' /etc/bind/named.conf.local || true)" = 0 ] \
+        && ok "back to blank: the default delegation, no zones" || fail "back to blank: $(referral group01)"
+    echo "all provisioning checks passed"
 
 # Bring up the network, the master and groups 1-2, check addressing and routing, tear down.
 test-net: build
@@ -742,7 +924,10 @@ test-init: build
     if [ -n "$found" ]; then
         echo "test-init needs a host without an environment; found:" >&2; echo "$found" >&2; exit 1
     fi
-    trap 'just _teardown' EXIT
+    mkdir -p "{{state}}/backups"
+    old=$(ls "{{state}}/backups")
+    new() { ls "{{state}}/backups" | grep -vxF "$old" || true; }
+    trap 'for f in $(new); do rm -f "{{state}}/backups/$f"; done; just _teardown' EXIT
     ok() { echo "ok   $*"; }
     fail() { echo "FAIL $*" >&2; exit 1; }
     x() { docker exec group01-0 "$@"; }
@@ -786,6 +971,23 @@ test-init: build
     if msg=$(just groups=3 init 2>&1); then fail "second init succeeded"; fi
     echo "$msg" | grep 'already exists on this host; init changed nothing' >/dev/null && [ "$(snapshot)" = "$before" ] \
         && ok "a second init (even with groups=3) refuses with a message and changes nothing" || fail "second init: $msg"
+
+    # Scenarios (#54): init records blank; the recipes switch and reset, after a backup
+    [ "$(cat "{{state}}/scenario")" = blank ] && just scenario | grep -q '^blank ' \
+        && ok "init records scenario blank; just scenario prints it" || fail "scenario: $(just scenario 2>&1)"
+    referral() { x dig +norec @{{master4}} group0$1.lab. NS | grep -cE "^group0$1\.lab\.\s.*\sNS\s"; }
+    if echo wrong | just scenario=blank scenario-apply >/dev/null 2>&1; then fail "scenario-apply went ahead without the name"; fi
+    [ -z "$(new)" ] && ok "scenario-apply without the scenario's name typed changes nothing, takes no backup" || fail "unconfirmed apply: $(new)"
+    msg=$(just scenario=nope yes=true scenario-apply 2>&1) && fail "scenario-apply took an unknown scenario"
+    [[ $msg == *"No scenario 'nope'"* ]] && [ -z "$(new)" ] && ok "an unknown scenario is refused before any backup" || fail "unknown: $msg"
+    out=$(just scenario=blank yes=true scenario-apply 2>&1) || fail "scenario-apply: $out"
+    [[ $out == *"scenario blank is active"* ]] && [ "$(new | wc -l)" = 1 ] && [ "$(referral 1)" = 3 ] && [ "$(referral 2)" = 3 ] \
+        && ok "scenario-apply yes=true: one backup, every group at blank's start (${out##*active })" || fail "apply: $out"
+    out=$(just group=2 scenario-reset 2>&1) || fail "scenario-reset: $out"
+    [[ $out == *"group02 is back at the start of scenario blank"* ]] && [ "$(new | wc -l)" = 2 ] \
+        && ok "scenario-reset group=2: a backup, then group02 reset" || fail "reset: $out"
+    msg=$(just group=3 scenario-reset 2>&1) && fail "scenario-reset took group 3"
+    [[ $msg == *"from 1 to 2"* ]] && [ "$(new | wc -l)" = 2 ] && ok "scenario-reset refuses a group outside the lab" || fail "group 3: $msg"
     echo "all init checks passed"
 
 # Run init with 2 groups, sign group01.lab., back up, tear down, init and restore; check it validates again.
