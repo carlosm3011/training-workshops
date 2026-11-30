@@ -14,8 +14,8 @@ end)
     # signed_on N NAME: node N answers NAME's A record signed.
     signed_on() { node "$1" dig +norec +dnssec @127.0.0.1 "$2.$ZONE" A | grep -qE "^$2\.$ZONE\.[[:space:]].*RRSIG[[:space:]]+A[[:space:]]"; }
     refuses() { node "$1" dig +norec "@$NODE0_IPV4" "www.$ZONE" A | grep -q 'status: REFUSED'; }
-    # named-checkconf -p prints the block over several lines; compare it without whitespace.
-    notify_from_signer() { node "$1" named-checkconf -p | tr -d ' \t\n' | grep -qF "allow-notify{$NODE0_IPV4;};"; }
+    # named-checkconf -p prints the block over several lines, the address as a /32; compare without whitespace.
+    notify_from_signer() { node "$1" named-checkconf -p | tr -d ' \t\n' | grep -qE "allow-notify\{${NODE0_IPV4//./\\.}(/32)?;\};"; }
     policy() { node 0 rndc dnssec -status "$ZONE" | grep -q 'dnssec-policy: operadores'; }
     lab_delegation() {
         local n a4 a6
