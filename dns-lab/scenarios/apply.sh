@@ -44,8 +44,9 @@ set -eu
 key=$(cat /etc/bind/rndc.key 2>/dev/null || true)
 systemctl stop named
 find /etc/bind /var/cache/bind /var/lib/bind -mindepth 1 -delete
-if [ -n "$key" ]; then printf "%s\n" "$key" > /etc/bind/rndc.key; chown root:bind /etc/bind/rndc.key; chmod 640 /etc/bind/rndc.key; fi
+# dnslab-seed only fills empty directories, so the key goes back after it.
 /usr/local/sbin/dnslab-seed >/dev/null
+if [ -n "$key" ]; then printf "%s\n" "$key" > /etc/bind/rndc.key; chown root:bind /etc/bind/rndc.key; chmod 640 /etc/bind/rndc.key; fi
 systemctl start named
 for _ in $(seq 40); do rndc status >/dev/null 2>&1 && exit 0; sleep 0.25; done
 echo "named did not come back" >&2; exit 1

@@ -62,16 +62,7 @@ A lab created before #50 has no `branding/` mount: recreate the web container to
 
 - **Back up at the end of each day**: `just backup`, then copy the tarball off the host (`scp`). It holds every group's keys and zones, and the passwords.
 - **A node that misbehaves**: **Reiniciar** in the page (or `docker restart groupNN-N`). Everything students configured survives a restart.
-- **A node a group wants back to blank**: its configuration lives in `state/nodes/groupNN-N/`. Stop it, set the old directories aside, and start it with empty ones; it boots like a new node (stock config, new rndc key):
-
-  ```sh
-  docker stop group03-1
-  sudo mv state/nodes/group03-1 state/nodes/group03-1.old-$(date +%Y%m%d-%H%M)
-  mkdir -p state/nodes/group03-1/{etc-bind,var-cache-bind,var-lib-bind}
-  docker start group03-1
-  ```
-
-  `just backup` doesn't include the set-aside directory; delete it when it's no longer needed. A DS the group published stays in `lab.` until they remove it in the page.
+- **A group that wants to start over**: `just group=3 scenario-reset` puts group03 back at the start of the active scenario, after a backup: its three nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
 - **A group's DS or delegation**: the instructor login can change any group's DS, NS and glue in the page, which also clears the resolver's cache for that zone.
 - **Common student problems**:
   - `systemctl` fails with `Too many open files`: the host's inotify limits are too low (see below). `init` fixes this on new labs.
@@ -79,6 +70,23 @@ A lab created before #50 has no `branding/` mount: recreate the web container to
   - `apt install` or `curl` says `Temporary failure resolving` in the first minutes of a lab created before #40 was fixed: its master gives up on some Internet names with a cold cache. To fix such a lab without restarting anything, in the master add `max-recursion-queries 200;` inside `options { … };` in `/etc/bind/named.conf.options`, delete the `server ::/0 { bogus yes; };` block, and run `named-checkconf && rndc reconfig`.
   - A closed terminal tab kills the shell and its jobs; long-running commands need the tab left open.
   - `delv` on `lab.` names needs `delv-lab`, and `+cdflag` to see where a broken chain fails (see the student guide).
+
+### Scenarios
+
+A scenario is one lab session: a guide (a chapter of the book) and the state every group starts in, prepared by scripts (milestone M1; the format is in [scenarios/README.md](scenarios/README.md)). The whole lab runs one scenario at a time.
+
+```sh
+just scenarios                              # the catalog: name, title, chapter, description
+just scenario=tsig groups=6 init            # a new lab, every group at tsig's start (default: blank)
+just scenario                               # the active scenario
+just scenario=signing scenario-apply        # switch: asks for the name, backs up, then puts every group at signing's start
+just group=3 scenario-reset                 # back up, then put group03 back at the active scenario's start
+```
+
+- **Switching replaces every group's work**: each node's BIND configuration (`/etc/bind`), zones and keys (`/var/lib/bind`, `/var/cache/bind`) are emptied, put back to the image's, and the scenario's `setup.sh` runs; each group's NS, glue and DS in `lab.` become the scenario's. The backup taken first is the way back (`just restore`). `yes=true` skips the question.
+- **What it doesn't touch**: anything outside those directories (packages, other files), the passwords, the web page, the certificate, `lab.`'s key. Nodes keep their rndc key. Stopped nodes are started.
+- It takes a few seconds per group, groups in parallel. A failure names the group and node (`group03-1: signing/setup.sh failed`); the other groups are still provisioned, the active scenario stays the old one, and the backup is there to restore.
+- The active scenario is in `state/scenario`, and in backups; a lab created before #54 has none and runs `blank`.
 
 ### Module 6: changing a group's delegation
 
@@ -133,7 +141,10 @@ Run everything on the lab host itself (default `kobe.labs.lacnic.net`), from thi
 ```sh
 just                # list the recipes
 just status         # show the parameters and the environment's containers
-just init           # create a new environment
+just init           # create a new environment (scenario=NAME: start every group at a scenario, default blank)
+just scenario       # print the active scenario
+just scenario-apply # switch to scenario=NAME: ask, back up, put every group at its start (yes=true: don't ask)
+just scenario-reset # back up, put group=NN back at the active scenario's start
 just credentials    # print the web page's passwords
 just cert           # print the web page's certificate: path, expiry, SHA-256 fingerprint
 just scenarios      # list the lab scenarios (see scenarios/README.md); fails if the catalog has a problem
@@ -142,12 +153,13 @@ just restore FILE   # put a backup back into a matching environment
 just destroy        # ask, back up, then remove the environment completely
 just build          # build the lab images
 just test-catalog   # check the scenario catalog's validation on broken copies; needs no lab
+just test-provision # bring up master + 2 groups, provision test scenarios: reset, setup, lab. records, isolation, idempotency, failures; tear down
 just test-node      # boot a throwaway node and check it
 just test-net       # bring up master + 2 groups, check addressing and routing, tear down
 just test-master    # bring up master + group01, check lab., the resolver and DS publishing, tear down
 just test-web       # bring up master + 2 groups + web page, check login, controls, delegation and DS forms, terminals and authorization, tear down
 just test-https     # bring up master + group01-0 + web page + Caddy, check HTTPS, tear down
-just test-init      # run the real init with 2 groups, check it and status, tear down
+just test-init      # run the real init with 2 groups, check it, status and the scenario recipes, tear down
 just test-destroy   # destroy with no environment, answering no, destroy + init again, options; removes the images
 just test-backup    # init, sign a group zone, back up, tear down, init, restore, check it validates, tear down
 ```
@@ -237,6 +249,7 @@ scenarios/      the lab scenarios (M1): one directory per scenario, catalog.sh (
 branding/       the login page's default branding, copied to state/branding/ when that's created (the LACNIC logo)
 state/          generated per environment, gitignored:
   env                 the environment's group count and host, written by init
+  scenario            the active scenario's name (#54)
   nodes/<container>/  each node's bind mount (/etc/bind, /var/cache/bind, /var/lib/bind)
   master/             the master's bind mount, incl. the lab. zone and the web page's TSIG key
   shared/             mounted at /etc/dnslab: lab.'s trust anchor (master rw, nodes ro)
