@@ -1158,7 +1158,7 @@ test-https: build
         && ok "from outside the host ($hostip): 443 answers, {{web_port}} doesn't" || fail "port {{web_port}} reachable on $hostip"
     echo "all https checks passed"
 
-# Run the real `init` with 2 groups, check it, `status` and a second `init`; tear down (keeps state/backups).
+# Run the real `init` with 2 groups, check it, `status`, a second `init`, the scenario recipes and reset-credentials; tear down (keeps state/backups and any kept credentials).
 test-init: build
     #!/usr/bin/env bash
     set -euo pipefail
