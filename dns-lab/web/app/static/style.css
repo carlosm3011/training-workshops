@@ -196,8 +196,8 @@ button.danger { border-color: var(--accent); color: var(--accent); }
 button.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .notice { padding: 0.6rem 0.9rem; margin: 0 0 1rem; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
 .notice a { color: var(--accent); }
-#reset { margin-top: 1.5rem; }
-#reset h3 { font-size: 0.95rem; margin: 0 0 0.25rem; }
+#reset, #backups { margin-top: 1.5rem; }
+#reset h3, #backups h3 { font-size: 0.95rem; margin: 0 0 0.25rem; }
 #reset .buttons, #scenario-form .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 #reset select, #scenario-form input[type=text] {
   font: inherit;
@@ -216,3 +216,6 @@ button.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .badge { font-size: 0.75rem; padding: 0 0.4rem; border-radius: 4px; background: var(--ok); color: var(--card); vertical-align: middle; }
 #scenario-groups { padding-left: 1.2rem; }
 #scenario-log { max-height: 20rem; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem; font: 0.8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#backups select { font: inherit; }
+#backup-list { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
+#backup-list a { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

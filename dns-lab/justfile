@@ -1041,6 +1041,39 @@ test-web: build
     wait_jobs instructor && [ "$(last_job | cut -d' ' -f1-5)" = "switch blank ok group01,group02 -" ] && [ "$(cat "$root/scenario")" = blank ] \
         && ok "switching again once group02-1 is back works: blank active" || fail "switch back: $(cat "$tmp/jobs")"
 
+    # Backups (#70): a group downloads its part of any backup, with lab.txt
+    ids() { python3 -c 'import json, sys; print(" ".join(b["id"] for b in json.load(sys.stdin)["backups"]))'; }
+    latest=$(api group01 GET /api/backups/group01 | ids)
+    [ "$(cat "$tmp/status")" = 200 ] && [ "$(wc -w <<<"$latest")" = "$(nbackups)" ] && latest=${latest%% *} \
+        && ok "group01 lists every backup of the lab ($(nbackups))" || fail "backup list: $(cat "$tmp/status") $(cat "$tmp/body")"
+    api group01 GET /api/backups/group02 >/dev/null; other=$(cat "$tmp/status")
+    api group01 GET "/api/backups/group02/$latest" >/dev/null; other_file=$(cat "$tmp/status")
+    api group01 GET /api/backups/group01/20000101-000000 >/dev/null; unknown=$(cat "$tmp/status")
+    api group01 GET /api/backups/group01/..%2F..%2Fcredentials >/dev/null; dots=$(cat "$tmp/status")
+    [ "$other $other_file $unknown $dots" = "403 403 404 404" ] \
+        && ok "group01 is refused group02's backups (403); an unknown backup or a path gets 404" \
+        || fail "refusals: group02 $other, its file $other_file, unknown $unknown, path $dots"
+    # A fresh delegation (named writes it to lab.'s journal first), then group01's reset backs the lab up
+    deleg group01 group01 $'ns1.group01.lab. 10.53.1.11\nns3.group01.lab. 10.53.1.13' >/dev/null
+    [ "$(cat "$tmp/status")" = 200 ] || fail "delegation for the backup: $(cat "$tmp/body")"
+    post group01 /api/reset/group01 '{}' >/dev/null && wait_jobs group01 || fail "the reset didn't finish"
+    id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[-1]["backup_id"])' "$tmp/jobs")
+    curl -s -o "$tmp/slice.tar.gz" -D "$tmp/headers" -b "$tmp/group01" "$url/api/backups/group01/$id"
+    tar -tzf "$tmp/slice.tar.gz" | cut -d/ -f1-2 | sort -u > "$tmp/slice"
+    mkdir "$tmp/slice.d" && tar -xzf "$tmp/slice.tar.gz" -C "$tmp/slice.d" --no-same-owner
+    lab="$tmp/slice.d/group01-$id/lab.txt"
+    grep -qi "filename=\"group01-$id.tar.gz\"" "$tmp/headers" \
+        && [ "$(cat "$tmp/slice")" = "$(printf 'group01-%s/\ngroup01-%s/group01-0\ngroup01-%s/group01-1\ngroup01-%s/group01-2\ngroup01-%s/lab.txt\n' $id $id $id $id $id | sort -u)" ] \
+        && [ -f "$tmp/slice.d/group01-$id/group01-0/etc-bind/named.conf.local" ] \
+        && grep -qE '^group01\.lab\.\s.*\sNS\s+ns3\.group01\.lab\.$' "$lab" && grep -qE '^ns3\.group01\.lab\.\s.*\sA\s+10\.53\.1\.13$' "$lab" \
+        && ! grep -qE '^[^;].*\sNS\s+ns0\.group01\.lab\.$' "$lab" && ! grep -qE 'group02|RRSIG|NSEC' "$lab" \
+        && ok "group01 downloads its part of its reset's backup ($id): only its three nodes and lab.txt, which has the delegation just set (ns1, ns3 with glue), nothing of group02" \
+        || fail "the slice: $(cat "$tmp/slice") / $(cat "$lab" 2>/dev/null)"
+    [ "$(referral group01.lab.)" = "$initial" ] || fail "the reset didn't bring back group01's default delegation"
+    curl -s -o "$tmp/slice2.tar.gz" -b "$tmp/instructor" "$url/api/backups/group02/$id"
+    [ "$(tar -tzf "$tmp/slice2.tar.gz" | cut -d/ -f2 | grep . | sort -u | tr '\n' ' ')" = "group02-0 group02-1 group02-2 lab.txt " ] \
+        && ok "the instructor downloads group02's part of the same backup" || fail "instructor download: $(tar -tzf "$tmp/slice2.tar.gz" | head)"
+
     curl -s -o /dev/null -b "$tmp/group01" -c "$tmp/group01" -X POST "$url/logout"
     api group01 GET /api/nodes >/dev/null
     [ "$(cat "$tmp/status")" = 401 ] && ok "after logout, the API answers 401" || fail "session survives logout"

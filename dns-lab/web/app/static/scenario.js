@@ -3,6 +3,8 @@
 // instructor's Escenario tab switches the whole lab (POST /api/scenario).
 // Both run in the background: scenarioUpdate() follows them in each
 // /api/nodes poll (app.js), and shows a notice when the scenario changes.
+// Copias de seguridad lists the backups a group can download its part of
+// (GET /api/backups/<group>, #70); a finished job adds one.
 
 const notice = document.getElementById("scenario-notice");
 let shownScenario = notice.dataset.scenario;
@@ -47,8 +49,10 @@ function showReset() {
     say(resetStatus, "");
   } else if (job.kind === "reset") {
     if (job.state === "running") say(resetStatus, `${group}: volviendo al inicio de «${job.title}»…`);
-    else if (job.state === "ok") say(resetStatus, `${group} volvió al inicio de «${job.title}» (${job.seconds} s).${backupNote(job)}`, "ok");
-    else say(resetStatus, job.error, "error");
+    else if (job.state === "ok") {
+      say(resetStatus, `${group} volvió al inicio de «${job.title}» (${job.seconds} s).${backupNote(job)} `, "ok");
+      if (job.backup_id) resetStatus.append(backupLink(group, job.backup_id, "Descargar la copia de seguridad"));
+    } else say(resetStatus, job.error, "error");
   } else {
     say(resetStatus, job.state === "running" ? `Cambiando el escenario a «${job.title}»: ${group} vuelve a su punto de partida…` : "");
   }
@@ -70,6 +74,40 @@ document.getElementById("reset-yes").addEventListener("click", async () => {
   }
 });
 resetGroup.addEventListener("change", () => { confirming(false); showReset(); });
+
+// --- Copias de seguridad (#70) -------------------------------------------------
+
+const backupsGroup = document.getElementById("backups-group");
+const backupList = document.getElementById("backup-list");
+
+function backupLink(group, id, text) {
+  const a = document.createElement("a");
+  a.href = `/api/backups/${encodeURIComponent(group)}/${encodeURIComponent(id)}`;
+  a.textContent = text;
+  return a;
+}
+
+async function loadBackups() {
+  const group = backupsGroup.value;
+  const r = await fetch(`/api/backups/${encodeURIComponent(group)}`);
+  if (r.status === 401) { location.href = "/login"; return; }
+  const items = r.ok ? (await r.json()).backups : null;
+  if (group !== backupsGroup.value) return;  // the menu changed meanwhile
+  if (!items) {
+    backupList.replaceChildren(Object.assign(document.createElement("li"), { className: "error", textContent: "No se pudo cargar la lista." }));
+  } else if (!items.length) {
+    backupList.replaceChildren(Object.assign(document.createElement("li"), { className: "muted", textContent: "Todavía no hay copias de seguridad." }));
+  } else {
+    backupList.replaceChildren(...items.map((b) => {
+      const li = document.createElement("li");
+      li.append(`${b.date} · `, backupLink(group, b.id, `${group}-${b.id}.tar.gz`));
+      return li;
+    }));
+  }
+}
+
+backupsGroup.addEventListener("change", loadBackups);
+loadBackups();
 
 // --- Escenario, the instructor's tab (#57) ------------------------------------
 
@@ -116,8 +154,14 @@ if (scForm) {
 
 // --- Each poll ----------------------------------------------------------------
 
+let runningJobs = 0;
+
 function scenarioUpdate(data) {
   jobs = data.jobs;
+  // A job that just finished made a backup: refresh the list.
+  const nowRunning = jobs.filter((j) => j.state === "running").length;
+  if (nowRunning < runningJobs) loadBackups();
+  runningJobs = nowRunning;
   showReset();
   const sw = jobs.filter((j) => j.kind === "switch").pop();
   if (scForm) {
