@@ -90,7 +90,7 @@ just group=3 scenario-solve                 # bring group03 to the end, as the g
 - It takes a few seconds per group, groups in parallel. A failure names the group and node (`group03-1: signing/setup.sh failed`); the other groups are still provisioned, the active scenario stays the old one, and the backup is there to restore.
 - The active scenario is in `state/scenario`, and in backups; a lab created before #54 has none and runs `blank`.
 - **From the web page** (#57, #58): the instructor's **Escenario** tab lists the catalog (each scenario's guide one click away) and switches the lab, confirmed by typing the scenario's name, with the same scripts as `scenario-apply`: a backup first (the page shows its file name), then every group, with each group's progress, the failures and the log. **Volver al inicio del escenario**, under the node list, is `scenario-reset` for one group: a group can reset only itself, the instructor any group. A group takes part in one switch or reset at a time; the page refuses a second one meanwhile. Groups see a notice when the scenario changes, and their node buttons wait while their nodes are being reset.
-- **Guía** in the web page shows the active scenario's chapter, and changes as soon as you switch (#56). As instructor, Guía has a menu to preview any scenario's guide, for any group. A lab created before #56 needs its web container recreated for this (`just build`, then `docker rm -f dnslab-web && just _web`), and so does one created before #57 for switching and resetting from the page.
+- **Guía** in the web page shows the active scenario's chapter, and changes as soon as you switch (#56). As instructor, Guía has a menu to preview any scenario's guide, for any group. A lab created before #56 needs its web container recreated for this (`just build`, then `docker rm -f dnslab-web && just _web`), and so does one created before #57 for switching and resetting from the page, or before #70 for backup downloads.
 
 ### Module 6: changing a group's delegation
 
@@ -130,7 +130,7 @@ In the file, named has rewritten everything with `$ORIGIN` lines and relative na
 just destroy               # asks, backs up, removes containers, networks and state (not backups)
 ```
 
-Copy the last backup off the host if the students' work matters. `just restore` puts a backup back into a matching environment ([Restoring](#restoring)).
+Copy the last backup off the host if the students' work matters. Groups can also download their own part of any backup from the page, under **Copias de seguridad** (#70): their nodes' files and their records in `lab.`, without anything of other groups or the lab's secrets. `just restore` puts a backup back into a matching environment ([Restoring](#restoring)).
 
 ### Security notes
 

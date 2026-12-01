@@ -63,6 +63,7 @@ La página tiene dos pestañas: **Nodos**, la que se abre primero, y **Registrad
 - En **Nodos**, la tabla muestra tus tres nodos: **Nodo**, **Estado**, **IPv4**, **IPv6** y **Activo hace**. Se actualiza sola cada dos segundos.
 - **Iniciar**, **Detener** y **Reiniciar** actúan sobre el container completo, como encender, apagar o reiniciar el servidor. Sirven para recuperar un nodo que quedó mal. Para que BIND tome un cambio de configuración no hacen falta: usa `rndc reload` o `systemctl restart bind9` dentro del nodo.
 - **Volver al inicio del escenario**, debajo de la tabla, devuelve tus tres nodos al punto de partida del escenario activo, y tus NS, glue y DS en `lab.` a los iniciales. Pide confirmación (**Sí, volver al inicio**), porque se pierde lo que configuraste en los nodos; antes, el laboratorio guarda una copia de seguridad. Tarda unos segundos, y no toca a los demás grupos.
+- **Copias de seguridad**, debajo, lista las copias de seguridad del laboratorio: se guarda una antes de cada vuelta al inicio y de cada cambio de escenario. Cada enlace descarga la parte de tu grupo, `groupNN-AAAAMMDD-HHMMSS.tar.gz`, con una carpeta por nodo (`etc-bind`, `var-lib-bind` y `var-cache-bind`: configuración, zonas y claves) y `lab.txt`, con tus NS, glue y DS en `lab.` en ese momento. Ábrela en tu computadora con `tar -xzf groupNN-….tar.gz`. La página no la restaura: si quieres recuperar un archivo, cópialo de vuelta desde la terminal del nodo.
 - **Clic en el nombre de un nodo** abre una terminal en una pestaña nueva: una shell de `root` en ese nodo. Puedes abrir varias a la vez, una por nodo.
 - **Guía**, arriba a la derecha, abre en una pestaña nueva la guía del escenario que el instructor activó (ver "Los escenarios", más abajo), con los nombres y las direcciones de tu grupo ya puestos. Desde ella llegas también a este capítulo. Los bloques de comandos tienen un botón **Copiar comandos**, que copia solo los comandos, sin el `#` del prompt ni la salida.
 - La pestaña **Registrador** es el panel de "registrador" de tu zona en `lab.`, con dos partes: **Servidores de nombres**, los NS y el glue con que `lab.` delega tu zona (lo usas en el módulo 6), y **DS**, para publicar y quitar los DS de tu zona (lo usas en el módulo 4).
@@ -124,7 +125,7 @@ El laboratorio de firma (capítulo 10) recorre la cadena paso a paso con `+vtrac
 
 - **BIND no arranca o no toma un cambio**: `named-checkconf` y `named-checkzone` muestran el archivo y la línea del error. Después, `systemctl status bind9` y `journalctl -u named -e`.
 - **Un nodo no responde o la terminal no abre**: usa **Reiniciar** en la página. Si sigue mal, **Detener** e **Iniciar**.
-- **Empezar de nuevo**: **Volver al inicio del escenario**, en **Nodos**, devuelve tus tres nodos y tus registros en `lab.` al punto de partida, sin tocar a los demás grupos. Lo que configuraste en los nodos se pierde: guarda antes lo que quieras conservar.
+- **Empezar de nuevo**: **Volver al inicio del escenario**, en **Nodos**, devuelve tus tres nodos y tus registros en `lab.` al punto de partida, sin tocar a los demás grupos. Lo que configuraste en los nodos se pierde, pero queda en la copia de seguridad que se guarda antes: descárgala en **Copias de seguridad**.
 - **Lo que configuraste no se pierde** al reiniciar o detener un nodo: `/etc/bind`, `/var/cache/bind` y `/var/lib/bind` viven fuera del container. El instructor además puede hacer copias de seguridad de todos los nodos, claves incluidas.
 - **`dig` sin `@` no resuelve nada**: el resolver es el master; si no responde, avisa al instructor.
 
@@ -137,6 +138,7 @@ El laboratorio de firma (capítulo 10) recorre la cadena paso a paso con `+vtrac
 | Recargar BIND | En el nodo | `named-checkconf && rndc reload` |
 | Recuperar un nodo | Página del laboratorio | **Reiniciar** |
 | Empezar el escenario de nuevo | Página, pestaña **Nodos** | **Volver al inicio…**, **Sí, volver al inicio** |
+| Descargar el trabajo de tu grupo | Página, pestaña **Nodos** | **Copias de seguridad**, el enlace de la copia |
 | Publicar o quitar el DS | Página, pestaña **Registrador**, **DS** | Pegar la salida de `dnssec-dsfromkey`; **Quitar** |
 | Cambiar NS y glue en `lab.` | Página, pestaña **Registrador**, **Servidores de nombres** | Un servidor por línea, con sus direcciones; **Guardar delegación** |
 | Ver el estado de las claves | `groupNN-0` | `rndc dnssec -status groupNN.lab` |
