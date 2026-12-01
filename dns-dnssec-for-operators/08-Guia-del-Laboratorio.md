@@ -82,6 +82,8 @@ Cada sesión de laboratorio es un **escenario**: una guía y un punto de partida
 | Firma de la zona y publicación del DS | 10 | La zona de tu grupo con primario y secundarios (el final del capítulo 09) |
 | Hidden signer: el camino completo | 11 | Nodos en blanco: la zona con TSIG, la firma, el DS y el hidden signer, en una sesión |
 
+Un escenario que no empieza en blanco abre su capítulo con "Comprueba el punto de partida": unos pasos para ver qué preparó el laboratorio y confirmar que funciona antes de seguir.
+
 **Guía**, en la página, muestra siempre el capítulo del escenario activo. Cuando el instructor cambia de escenario, los nodos de todos los grupos vuelven a empezar: lo que configuraste en el escenario anterior se reemplaza por el punto de partida del nuevo (el instructor guarda una copia de seguridad antes). Si tu grupo rompe algo y quiere empezar de nuevo, el instructor puede devolverlo al punto de partida del escenario, sin tocar a los demás grupos.
 
 ## Antes de empezar: qué cambia respecto del libro

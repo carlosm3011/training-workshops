@@ -17,6 +17,7 @@ scenarios/
   <name>/
     scenario.env        title, description, chapter, order (required)
     setup.sh            brings one node to the starting state (required)
+    setup-group.sh      brings the group to the starting state, on the host (optional)
     lab.sh              the group's records in lab. at the start (optional)
     solve.sh            does the guide's steps for one group (required by test-scenarios)
     check.sh            checks a group's start or end (required by test-scenarios)
@@ -69,6 +70,12 @@ It must:
 
 `blank/setup.sh` does nothing.
 
+### setup-group.sh (optional)
+
+Some starting states can't be built one node at a time: a TSIG secret the three nodes share, say. `setup-group.sh` runs **on the host**, once per group, after every node's `setup.sh` and before `lab.sh`, sourced like `solve.sh` (below): with the group's variables, `lib.sh`'s functions, `set -euo pipefail`, and `$dir`, the catalog's directory. Its output is discarded; a failure stops the group with `groupNN: SCENARIO/setup-group.sh failed`.
+
+**A scenario that starts where another ends reuses that one's code** rather than copying it: `signing/setup-group.sh` is one line, `. "$dir/tsig/solve.sh"`, so signing always starts exactly where tsig's guide leads. Its `check.sh start` likewise runs `tsig`'s `check.sh end`.
+
 ### lab.sh (optional)
 
 Runs **on the host**, once per group, after every node's `setup.sh`, with the same variables except `NODE` and the node's own `IPV4`/`IPV6`. It prints the group's records in `lab.` at the start, one per line in zone-file form without TTL or class:
@@ -90,6 +97,8 @@ Every scenario's guide must keep working as the lab and the book change, so each
 
 `blank`'s are trivial: nothing to solve, and its start and end are both "named running, no zones, the default delegation".
 
+**A scenario that doesn't start from blank opens its chapter with "Comprueba el punto de partida"** (step 0): what the lab prepared, a few commands to see it (files, serials), one small change that exercises it (a record and a new serial on the primary, checked on the secondaries), and "if something fails, ask the instructor, who can reset the group". Students don't build on a state they haven't seen working. `solve.sh` does step 0 too, and `check.sh start` checks the same facts. See chapter 10, the `signing` scenario.
+
 ### lib.sh
 
 Sourced by `apply.sh` and `run.sh`; `solve.sh` and `check.sh` can use:
@@ -100,6 +109,7 @@ Sourced by `apply.sh` and `run.sh`; `solve.sh` and `check.sh` can use:
 | `node_sh N` | runs the shell script on stdin in node N, as typed in a terminal |
 | `master CMD…` | runs `CMD` in the master |
 | `check WHAT CMD…`, `check_not WHAT CMD…` | runs `CMD` quietly; prints `ok   GROUP: WHAT` or `FAIL GROUP: WHAT` and returns its status (`check_not` expects a failure) |
+| `$dir` | the catalog's directory, to source another scenario's script: `. "$dir/tsig/solve.sh"` |
 | `retry SECONDS CMD…` | reruns `CMD` every half second until it succeeds or time runs out (transfers, NOTIFY, signing take a moment) |
 | `lab_records` | the group's records in `lab.` now, sorted, as `owner TYPE rdata` lines: NS and DS at the zone, A and AAAA below it |
 | `lab_default` | the default delegation, in the same form, for comparing |
