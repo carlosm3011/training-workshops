@@ -63,6 +63,11 @@ caddy_name := "dnslab-caddy"
 inotify_instances := "8192"
 inotify_watches := "524288"
 sysctl_conf := "/etc/sysctl.d/90-dns-lab.conf"
+# The lab's version (VERSION, released as the tag dns-lab/vX.Y.Z by `just
+# release`) and the checkout's commit: init records both in state/version,
+# and status shows them.
+version := `cat VERSION`
+commit := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 # What of state/ makes up an environment (backed up, restored, torn down);
 # the list is in scenarios/backup.sh, which the web page runs too (#57).
 state_items := `scenarios/backup.sh --items`
@@ -101,6 +106,7 @@ init: _check
     echo "created networks {{network}} ({{lab4}}, {{lab6}}), {{uplink}}, {{front}}"
     mkdir -p "{{state}}"
     printf 'DNSLAB_GROUPS=%s\nDNSLAB_HOST=%s\n' {{groups}} {{host}} > "{{state}}/env"
+    echo "{{version}} {{commit}}" > "{{state}}/version"
     just groups={{groups}} _master
     for g in $(seq 1 {{groups}}); do for n in 0 1 2; do just _node "{{state}}" $g $n; done; done
     for c in $(just groups={{groups}} _nodes); do just _wait "$c"; done
@@ -197,6 +203,9 @@ status: _check
     if [ -r "{{state}}/env" ]; then
         . "{{state}}/env"
         echo "environment: $DNSLAB_GROUPS groups on https://$DNSLAB_HOST/ (state in {{state}})"
+        built=$(cat "{{state}}/version" 2>/dev/null || echo "unknown (before v1.0.0)")
+        echo "created by: dns-lab $built"
+        [ "$built" = "{{version}} {{commit}}" ] || echo "  this checkout is now {{version}} {{commit}}; 'just build' and a new environment pick it up"
     else
         echo "no environment created by 'just init' here (parameters: {{groups}} groups, host {{host}})"
     fi
@@ -328,6 +337,21 @@ reset-credentials: _check
         echo "restarted {{web_name}}"
     fi
     if [ -n "$who" ]; then grep "^$who " "$f"; else cat "$f"; fi
+
+# Tag this commit as dns-lab/<VERSION> and push the tag; CI publishes the release (see README.md, Versions).
+release:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    v={{version}}; tag="dns-lab/$v"
+    [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be vX.Y.Z, got '$v'" >&2; exit 1; }
+    [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "Release from main, not $(git rev-parse --abbrev-ref HEAD)." >&2; exit 1; }
+    [ -z "$(git status --porcelain)" ] || { echo "The working tree has changes; commit or stash them first." >&2; exit 1; }
+    git fetch -q origin main
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main isn't the same as origin/main; pull or push first." >&2; exit 1; }
+    ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "$tag already exists; bump VERSION for a new release." >&2; exit 1; }
+    git tag -a "$tag" -m "dns-lab $v"
+    git push -q origin "$tag"
+    echo "tagged $(git rev-parse --short HEAD) as $tag and pushed it; CI publishes the GitHub release"
 
 # Build the lab images.
 build:
@@ -1240,7 +1264,8 @@ test-init: build
     echo "$out" | grep -E '^dnslab-master +running +10\.53\.0\.1 +fd53::1$' >/dev/null \
         && echo "$out" | grep -E '^group02-2 +running +10\.53\.2\.12 +fd53::2:12$' >/dev/null \
         && echo "$out" | grep '2 groups on https://{{host}}/' >/dev/null \
-        && ok "just status lists every container with its state and addresses" || fail "status: $out"
+        && echo "$out" | grep -xF "created by: dns-lab {{version}} {{commit}}" >/dev/null \
+        && ok "just status lists the lab's version and every container with its state and addresses" || fail "status: $out"
     echo "$out" | sed 's/^/     /'
 
     snapshot() {

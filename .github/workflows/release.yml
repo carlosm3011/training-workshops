@@ -1,8 +1,9 @@
 name: Publish PDF release
 
-# Release tags are per course: <course-dir>/vX.Y.Z (created by
-# `make release` in that course). PDFs are not built here - CI attaches
-# the ones committed under <course-dir>/_book/.
+# Release tags are per directory: <dir>/vX.Y.Z. A course's (`make release`)
+# gets the PDFs committed under <dir>/_book/ - they are not built here. A
+# lab, with no _book/ (dns-lab, `just release`), gets a release with notes
+# only.
 on:
   push:
     tags:
@@ -18,12 +19,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find PDFs in <course>/_book
+      - name: Find PDFs in <dir>/_book
         id: pdf
         env:
           TAG: ${{ github.ref_name }}
         run: |
           COURSE="${TAG%%/*}"
+          if [ ! -d "$COURSE/_book" ]; then
+            echo "No $COURSE/_book: a release with notes only"
+            echo "paths=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # A course may build several PDFs (e.g. a book plus
           # _book/labguide/), so attach every PDF under _book/.
           PDFS=$(find "$COURSE/_book" -iname "*.pdf")

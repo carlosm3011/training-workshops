@@ -4,9 +4,9 @@ A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../
 
 **Students:** the lab guide is a chapter of the course book, [08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md) (Spanish): logging in, the certificate warning, each group's nodes and addresses, and modules 3, 4 and 6 done in the lab, with `delv-lab` to check the chain of trust. The lab's web page shows the same chapter (**Guía**), with each group's names and addresses filled in.
 
-[GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in the [M0-Initial-Lab milestone](https://github.com/carlosm3011/training-workshops/milestone/1).
+[GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in GitHub milestones: [M0-Initial-Lab](https://github.com/carlosm3011/training-workshops/milestone/1) and [M1-Lab-Scenarios](https://github.com/carlosm3011/training-workshops/milestone/3), both done, and [Backlog](https://github.com/carlosm3011/training-workshops/milestone/2).
 
-> **Status:** usable for courses. Modules 3, 4 and 6 of the student guide have been run end to end in the lab. Open: Let's Encrypt (#11).
+> **Status:** v1.0.0, usable for courses: the lab, scenarios switched and reset from the page, backup downloads. Open: Let's Encrypt (#11). See [Versions and releases](#versions-and-releases).
 
 ## Instructor guide
 
@@ -146,7 +146,7 @@ Run everything on the lab host itself (default `kobe.labs.lacnic.net`), from thi
 
 ```sh
 just                # list the recipes
-just status         # show the parameters and the environment's containers
+just status         # show the parameters, the lab version and the environment's containers
 just init           # create a new environment (scenario=NAME: start every group at a scenario, default blank)
 just scenario       # print the active scenario
 just scenario-apply # switch to scenario=NAME: ask, back up, put every group at its start (yes=true: don't ask)
@@ -161,6 +161,7 @@ just backup         # save every node's config, zones and keys, the master's sta
 just restore FILE   # put a backup back into a matching environment
 just destroy        # ask, back up, then remove the environment completely
 just build          # build the lab images
+just release        # tag main as dns-lab/<VERSION> and push the tag (on your machine; see Versions and releases)
 just test-catalog   # check the scenario catalog's validation on broken copies; needs no lab
 just test-provision # bring up master + 2 groups, provision test scenarios: reset, setup, lab. records, isolation, idempotency, failures; tear down
 just test-scenarios # every scenario end to end on master + 2 groups: apply, check start, solve, check end, reset; tear down
@@ -246,10 +247,20 @@ just restore state/backups/<file>.tar.gz
 
 The passwords, the certificate and `lab.`'s key are the backup's again, so students keep their logins, and published DS records still match their zones. `just test-backup` checks this whole cycle.
 
+## Versions and releases
+
+The lab is versioned apart from the book: `VERSION` holds it (`v1.0.0`), and a release is the git tag `dns-lab/vX.Y.Z`, as a course's is `<course>/vX.Y.Z`.
+
+- **Releasing:** bump `VERSION` in a PR, merge it, then on a clean, up-to-date `main` run `just release` (on your machine, not the lab host): it tags the commit `dns-lab/<VERSION>` and pushes the tag. CI (`.github/workflows/release.yml`) publishes a GitHub release with generated notes; a lab has no PDFs to attach.
+- **Numbering:** the major version changes when a lab can't carry over (a fresh `init` is needed, or `state/` or backups change incompatibly), the minor one for features, the patch for fixes.
+- **The book:** the lab's web image renders the guide chapters (08 on) from the commit it's built from, so a lab release pins its guides; the book's own releases (`dns-dnssec-for-operators/vX.Y.Z`, with the PDF) are separate. dns-lab v1.0.0's chapters go out in the book's v0.7.0.
+- **On a host:** `init` records the version and commit in `state/version`, and `just status` shows them, plus the checkout's if it has moved on since. To run a release, check out its tag (`git checkout dns-lab/v1.0.0`) or `main`, then `just build` and a new environment.
+
 ## Layout
 
 ```
-justfile        lifecycle recipes (init, destroy, backup, status, credentials)
+justfile        lifecycle recipes (init, destroy, backup, status, credentials, release)
+VERSION         the lab's version, released as the tag dns-lab/<VERSION>
 GOAL.md         requirements and design decisions
 images/node/    node image: Ubuntu 24.04, systemd, bind9 (see its README)
 images/master/  master image: NAT gateway, lab. zone, resolver (see its README)
@@ -259,6 +270,7 @@ scenarios/      the lab scenarios (M1): one directory per scenario, catalog.sh (
 branding/       the login page's default branding, copied to state/branding/ when that's created (the LACNIC logo)
 state/          generated per environment, gitignored:
   env                 the environment's group count and host, written by init
+  version             the lab version and commit init ran from (just status shows it)
   scenario            the active scenario's name (#54)
   nodes/<container>/  each node's bind mount (/etc/bind, /var/cache/bind, /var/lib/bind)
   master/             the master's bind mount, incl. the lab. zone and the web page's TSIG key
