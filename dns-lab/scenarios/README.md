@@ -74,7 +74,7 @@ It must:
 
 Some starting states can't be built one node at a time: a TSIG secret the three nodes share, say. `setup-group.sh` runs **on the host**, once per group, after every node's `setup.sh` and before `lab.sh`, sourced like `solve.sh` (below): with the group's variables, `lib.sh`'s functions, `set -euo pipefail`, and `$dir`, the catalog's directory. Its output is discarded; a failure stops the group with `groupNN: SCENARIO/setup-group.sh failed`.
 
-**A scenario that starts where another ends reuses that one's code** rather than copying it: `signing/setup-group.sh` is one line, `. "$dir/tsig/solve.sh"`, so signing always starts exactly where tsig's guide leads. Its `check.sh start` likewise runs `tsig`'s `check.sh end`.
+**A scenario that starts where another ends reuses that one's code** rather than copying it: `signing/setup-group.sh` is one line, `. "$dir/tsig/solve.sh"`, so signing always starts exactly where tsig's guide leads. Its `check.sh start` likewise runs `tsig`'s `check.sh end`. And a chapter that repeats another's steps has a `solve.sh` that runs the same scripts: `hidden-signer` starts from blank, but its chapter 11 repeats chapters 09 and 10 in its first part, so its `solve.sh` runs `tsig/solve.sh` and `signing/sign.sh` (chapter 10's steps 1–5, split out of `signing/solve.sh` for this) before its own steps.
 
 ### lab.sh (optional)
 
