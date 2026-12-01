@@ -64,10 +64,10 @@ inotify_instances := "8192"
 inotify_watches := "524288"
 sysctl_conf := "/etc/sysctl.d/90-dns-lab.conf"
 # The lab's version (VERSION, released as the tag dns-lab/vX.Y.Z by `just
-# release`) and the checkout's commit: init records both in state/version,
-# and status shows them.
+# release`) and its commit: a release package's COMMIT file (package.sh), or
+# the checkout's. init records both in state/version, and status shows them.
 version := `cat VERSION`
-commit := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
+commit := `cat COMMIT 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo unknown`
 # What of state/ makes up an environment (backed up, restored, torn down);
 # the list is in scenarios/backup.sh, which the web page runs too (#57).
 state_items := `scenarios/backup.sh --items`

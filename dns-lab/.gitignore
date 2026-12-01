@@ -2,3 +2,4 @@
 /state/
 # Per-host parameter overrides.
 /.env
+/COMMIT
