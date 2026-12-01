@@ -1,8 +1,10 @@
-// The main page's tabs (#47): "Nodos" and "Registrador". The open tab is in
-// the URL (#registrador), so reloading or a link keeps it, and otherwise the
-// last one used in this browser. Opening Registrador reloads its lists.
+// The main page's tabs (#47): "Nodos", "Registrador", and the instructor's
+// "Escenario" (#57). The open tab is in the URL (#registrador), so reloading
+// or a link keeps it, and otherwise the last one used in this browser.
+// Opening Registrador reloads its lists.
 
 const TABS = { nodos: "nodos", registrador: "registrar" };  // hash -> panel id
+if (document.getElementById("tab-escenario")) TABS.escenario = "escenario";
 
 function showTab(name, remember) {
   if (!(name in TABS)) name = "nodos";

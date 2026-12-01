@@ -61,10 +61,9 @@ caddy_name := "dnslab-caddy"
 inotify_instances := "8192"
 inotify_watches := "524288"
 sysctl_conf := "/etc/sysctl.d/90-dns-lab.conf"
-# What of state/ makes up an environment (backed up, restored, torn down); not
-# backups/, nor branding/ (the login page's logos and texts, #50, kept across
-# environments).
-state_items := "env scenario credentials nodes master shared web caddy"
+# What of state/ makes up an environment (backed up, restored, torn down);
+# the list is in scenarios/backup.sh, which the web page runs too (#57).
+state_items := `scenarios/backup.sh --items`
 # systemd as PID 1 without --privileged: images/node/dnslab-init.sh
 # remounts the container's own cgroup subtree read-write, which needs
 # SYS_ADMIN and no AppArmor profile. NET_ADMIN lets dnslab-net set the
@@ -148,22 +147,9 @@ destroy: _check
 
 # Save every node's config, zones and keys, the master's state and the credentials to state/backups.
 backup: _check
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [ -r "{{state}}/env" ] || { echo "No environment to back up: {{state}}/env is created by 'just init'." >&2; exit 1; }
-    . "{{state}}/env"
-    mkdir -p "{{state}}/backups"
-    # One second resolution: wait out a backup taken in the same second
-    # (destroy right after a manual backup) rather than overwrite it.
-    while file="{{state}}/backups/dns-lab-$DNSLAB_HOST-$(date +%Y%m%d-%H%M%S).tar.gz"; [ -e "$file" ]; do sleep 1; done
-    items=$(cd "{{state}}" && ls -d {{state_items}} 2>/dev/null || true)
-    # Zones and keys belong to the containers' bind user, hence sudo; numeric
-    # owners, so a restore gives them back to that uid whatever the host calls
-    # it. GNU tar exits 1 if a running named wrote a file while it was read.
-    rc=0; (umask 077; sudo tar -czf - --numeric-owner --warning=no-file-changed -C "{{state}}" $items > "$file") || rc=$?
-    (( rc <= 1 )) || { rm -f "$file"; echo "backup failed (tar exit $rc)" >&2; exit 1; }
-    chmod 600 "$file"
-    echo "saved $file ($(du -h "$file" | cut -f1); $(ls "{{state}}/nodes" | wc -l) nodes, master, credentials)"
+    @# scenarios/backup.sh, shared with the web page (#57, #58); root reads the
+    @# containers' zones and keys.
+    @sudo scenarios/backup.sh "{{state}}"
 
 # Put a backup back into a matching environment: back up, stop the lab, replace state/, start it.
 restore file: _check
@@ -975,6 +961,85 @@ test-web: build
     api group01 GET /guide | grep -q '08 - El laboratorio' && ok "an active scenario not in the image's catalog falls back to blank" || fail "fallback"
     echo blank > "$root/scenario"
 
+    # Scenarios from the page (#57, #58): the same backup.sh and apply.sh as the recipes
+    printf 'DNSLAB_GROUPS=2\nDNSLAB_HOST=test.invalid\n' > "$root/env"  # what init writes; backup.sh needs it
+    post() { curl -s -o "$tmp/body" -w '%{http_code}' -b "$tmp/$1" -H 'Content-Type: application/json' --data "$3" "$url$2" > "$tmp/status"; cat "$tmp/body"; }
+    # wait_jobs USER: until none of the jobs USER sees runs (2 min at most); they end up in $tmp/jobs
+    wait_jobs() {
+        for _ in $(seq 240); do
+            api "$1" GET /api/nodes | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["jobs"]))' > "$tmp/jobs"
+            python3 -c 'import json, sys; sys.exit(any(j["state"] == "running" for j in json.load(open(sys.argv[1]))))' "$tmp/jobs" && return 0
+            sleep 0.5
+        done
+        return 1
+    }
+    # The latest job in $tmp/jobs: kind scenario state done failed backup ("-" for none)
+    last_job() { python3 -c 'import json, sys
+    j = json.load(open(sys.argv[1]))[-1]
+    print(j["kind"], j["scenario"], j["state"], ",".join(j["done"]) or "-", ",".join(j["failed"]) or "-", j.get("backup") or "-")' "$tmp/jobs"; }
+    job_text() { python3 -c 'import json, sys; j = json.load(open(sys.argv[1]))[-1]; print(j["error"]); print("\n".join(j.get("log", [])))' "$tmp/jobs"; }
+    nbackups() { ls "$root/backups" 2>/dev/null | wc -l | tr -d ' '; }
+    api instructor GET / | grep -q 'id="tab-escenario"' && ! api group01 GET / | grep -q 'tab-escenario' \
+        && api group01 GET / | grep -q 'id="reset-start"' \
+        && ok "the instructor's page has the Escenario tab, a group's doesn't; both have Volver al inicio" || fail "scenario tab or reset button"
+    post group01 /api/scenario '{"scenario": "tsig", "confirm": "tsig"}' >/dev/null
+    [ "$(cat "$tmp/status")" = 403 ] || fail "group01 switching the scenario got $(cat "$tmp/status")"
+    msg=$(post instructor /api/scenario '{"scenario": "tsig", "confirm": "tisg"}' | detail)
+    [ "$(cat "$tmp/status")" = 400 ] && [[ $msg == *"escribe el nombre del escenario: tsig"* ]] || fail "wrong confirmation: $(cat "$tmp/status") $msg"
+    post instructor /api/scenario '{"scenario": "nope", "confirm": "nope"}' >/dev/null
+    [ "$(cat "$tmp/status")" = 404 ] || fail "unknown scenario: $(cat "$tmp/status")"
+    [ "$(cat "$root/scenario")" = blank ] && [ "$(nbackups)" = 0 ] \
+        && ok "a switch is refused for a group (403), with a wrong confirmation (400) or an unknown scenario (404); nothing changed" \
+        || fail "a refused switch changed something"
+
+    post instructor /api/scenario '{"scenario": "tsig", "confirm": "tsig"}' >/dev/null
+    [ "$(cat "$tmp/status")" = 202 ] || fail "switch: $(cat "$tmp/status") $(cat "$tmp/body")"
+    post instructor /api/scenario '{"scenario": "blank", "confirm": "blank"}' >/dev/null; again=$(cat "$tmp/status")
+    post group01 /api/reset/group01 '{}' >/dev/null; reset=$(cat "$tmp/status")
+    [ "$again" = 409 ] && [ "$reset" = 409 ] && ok "while a switch runs, a second switch and a group's reset are refused (409)" \
+        || fail "during a switch: second switch $again, reset $reset"
+    wait_jobs instructor || fail "the switch didn't finish in 2 min"
+    read -r kind sc st done failed backup <<<"$(last_job)"
+    [ "$kind $sc $st $done $failed" = "switch tsig ok group01,group02 -" ] && [ "$(cat "$root/scenario")" = tsig ] \
+        && [ -f "$root/backups/$backup" ] && [ "$(nbackups)" = 1 ] && [ "$(stat -c %U "$root/backups/$backup")" = "$(stat -c %U "$root")" ] \
+        && ok "the instructor switches to tsig: a backup first ($backup, owned like state/), both groups done, state/scenario says tsig" \
+        || fail "switch: $(cat "$tmp/jobs")"
+    for g in group01 group02; do scenarios/run.sh check-start tsig $g >/dev/null || fail "$g isn't at tsig's start after the switch"; done
+    ok "both groups pass tsig's start checks, as after just scenario-apply"
+    api group01 GET /api/nodes | python3 -c 'import json, sys
+    d = json.load(sys.stdin); j = d["jobs"][-1]
+    assert d["scenario"] == {"name": "tsig", "title": "Transferencias seguras con TSIG"}, d["scenario"]
+    assert j["groups"] == ["group01"] and "log" not in j and "backup" not in j, j' \
+        && ok "group01's page sees the new scenario, and only its own part of the switch" || fail "group01's view: $(cat "$tmp/body")"
+
+    for g in group01 group02; do docker exec $g-0 touch /etc/bind/marker; done
+    post group01 /api/reset/group02 '{}' >/dev/null
+    [ "$(cat "$tmp/status")" = 403 ] || fail "group01 resetting group02 got $(cat "$tmp/status")"
+    post group01 /api/reset/group01 '{}' >/dev/null; first=$(cat "$tmp/status")
+    post group01 /api/reset/group01 '{}' >/dev/null; second=$(cat "$tmp/status")
+    [ "$first" = 202 ] && [ "$second" = 409 ] || fail "reset: $first, then $second"
+    wait_jobs group01 || fail "the reset didn't finish in 2 min"
+    read -r kind sc st done failed backup <<<"$(last_job)"
+    [ "$kind $sc $st $done $backup" = "reset tsig ok group01 -" ] && ! docker exec group01-0 test -e /etc/bind/marker \
+        && docker exec group02-0 test -e /etc/bind/marker && scenarios/run.sh check-start tsig group01 >/dev/null && [ "$(nbackups)" = 2 ] \
+        && ok "group01 resets itself (a second reset meanwhile is refused): a backup, its nodes at tsig's start, group02 untouched; group02 is refused (403)" \
+        || fail "group01's reset: $(cat "$tmp/jobs")"
+    post instructor /api/reset/group02 '{}' >/dev/null
+    [ "$(cat "$tmp/status")" = 202 ] && wait_jobs instructor && [ "$(last_job | cut -d' ' -f1-4)" = "reset tsig ok group02" ] \
+        && ! docker exec group02-0 test -e /etc/bind/marker && ok "the instructor resets group02" || fail "instructor reset: $(cat "$tmp/jobs")"
+
+    docker pause group02-1 >/dev/null
+    post instructor /api/scenario '{"scenario": "blank", "confirm": "blank"}' >/dev/null
+    wait_jobs instructor; docker unpause group02-1 >/dev/null
+    read -r kind sc st done failed backup <<<"$(last_job)"
+    [ "$st $done $failed" = "failed group01 group02" ] && [ "$(cat "$root/scenario")" = tsig ] \
+        && job_text | grep -q 'group02.*Transferencias seguras con TSIG' && job_text | grep -q '^group02-1: reset failed' \
+        && ok "a failed switch (group02-1 paused) names the group and node, and tsig stays the active scenario" \
+        || fail "failed switch: $(cat "$tmp/jobs")"
+    post instructor /api/scenario '{"scenario": "blank", "confirm": "blank"}' >/dev/null
+    wait_jobs instructor && [ "$(last_job | cut -d' ' -f1-5)" = "switch blank ok group01,group02 -" ] && [ "$(cat "$root/scenario")" = blank ] \
+        && ok "switching again once group02-1 is back works: blank active" || fail "switch back: $(cat "$tmp/jobs")"
+
     curl -s -o /dev/null -b "$tmp/group01" -c "$tmp/group01" -X POST "$url/logout"
     api group01 GET /api/nodes >/dev/null
     [ "$(cat "$tmp/status")" = 401 ] && ok "after logout, the API answers 401" || fail "session survives logout"
@@ -1390,7 +1455,8 @@ _credentials root=state:
     [ -e "{{root}}/web/session-secret" ] || head -c 32 /dev/urandom | base64 > "{{root}}/web/session-secret"
 
 # Start the web page on 127.0.0.1:web_port and the dns-lab-front network,
-# with the Docker socket mounted.
+# with the Docker socket mounted, and state/ for the backups and the active
+# scenario the page writes when it switches scenarios or resets a group (#57).
 [private]
 _web root=state:
     @# The login page's branding (#50): seeded with the defaults in branding/
@@ -1404,9 +1470,10 @@ _web root=state:
         -v "{{root}}/credentials:/run/dnslab/credentials:ro" \
         -v "{{root}}/web/session-secret:/run/dnslab/session-secret:ro" \
         -v "{{root}}/branding:/run/dnslab/branding:ro" \
-        -v "{{root}}/scenario:/run/dnslab/scenario:ro" \
+        -v "{{root}}:/run/dnslab/state" \
         -e DNSLAB_CREDENTIALS=/run/dnslab/credentials \
         -e DNSLAB_SESSION_SECRET=/run/dnslab/session-secret \
+        -e DNSLAB_STATE=/run/dnslab/state \
         -e DNSLAB_NETWORK={{network}} \
         --label dnslab.role=web \
         {{web_image}} >/dev/null
