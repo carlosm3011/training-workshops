@@ -6,7 +6,7 @@ A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../
 
 [GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in GitHub milestones: [M0-Initial-Lab](https://github.com/carlosm3011/training-workshops/milestone/1) and [M1-Lab-Scenarios](https://github.com/carlosm3011/training-workshops/milestone/3), both done, and [Backlog](https://github.com/carlosm3011/training-workshops/milestone/2).
 
-> **Status:** v1.0.0, usable for courses: the lab, scenarios switched and reset from the page, backup downloads. Open: Let's Encrypt (#11). See [Versions and releases](#versions-and-releases).
+> **Status:** v1.0.1, usable for courses: the lab, scenarios switched and reset from the page, backup downloads. Open: Let's Encrypt (#11). See [Versions and releases](#versions-and-releases).
 
 ## Instructor guide
 
@@ -17,7 +17,7 @@ The rest of this README is reference. This section is the order of things for ru
 - **Ubuntu 24.04** (other Linux hosts with cgroup v2 should work, but only Ubuntu 24.04 is tested; checked on kobe and lebron) with **Docker** and your user in the `docker` group, and `sudo`. The recipes call `sudo` (host settings, files the containers own), so run them in an interactive session where `sudo` can ask for your password, or give your account passwordless `sudo`. A running group takes about 120 MB of RAM (40 MB per node); kobe (4 CPUs, 8 GB) runs 6 groups using under 1 GB in all.
 - **[just](https://just.systems) 1.15 or later**: `sudo apt install just`.
 - A **DNS name** for the host, and **ports 80 and 443** free (stop any other web server or proxy on the host) and reachable from where the students are. Nothing else needs to be open; the web app's port 8080 listens on loopback only.
-- Clone this repository on the host and work in `dns-lab/`. Optionally, put the defaults for this host in `dns-lab/.env` ([Parameters](#parameters)).
+- Clone this repository on the host and work in `dns-lab/`, or download a release's package instead of cloning ([Versions and releases](#versions-and-releases)). Optionally, put the defaults for this host in `dns-lab/.env` ([Parameters](#parameters)).
 - `just init` raises the host's inotify limits the first time it runs (see below); nothing else on the host needs setting up.
 
 ### Before a course
@@ -251,16 +251,18 @@ The passwords, the certificate and `lab.`'s key are the backup's again, so stude
 
 The lab is versioned apart from the book: `VERSION` holds it (`v1.0.0`), and a release is the git tag `dns-lab/vX.Y.Z`, as a course's is `<course>/vX.Y.Z`.
 
-- **Releasing:** bump `VERSION` in a PR, merge it, then on a clean, up-to-date `main` run `just release` (on your machine, not the lab host): it tags the commit `dns-lab/<VERSION>` and pushes the tag. CI (`.github/workflows/release.yml`) publishes a GitHub release with generated notes; a lab has no PDFs to attach.
+- **Releasing:** bump `VERSION` in a PR, merge it, then on a clean, up-to-date `main` run `just release` (on your machine, not the lab host): it tags the commit `dns-lab/<VERSION>` and pushes the tag. CI (`.github/workflows/release.yml`) publishes a GitHub release with generated notes and the package `package.sh` makes from the tag.
+- **The package**, `dns-lab-vX.Y.Z.tar.gz`, runs the lab without cloning the repository. It holds `dns-lab/` (with a `COMMIT` file, for `just status`) and the book's chapters in `dns-dnssec-for-operators/`, at the same relative path, because the web image renders the guides from them and the scenario catalog checks them. On a lab host: download it from the release, `tar -xzf dns-lab-vX.Y.Z.tar.gz`, `cd dns-lab-vX.Y.Z/dns-lab`, write `.env` with `DNSLAB_HOST` and `DNSLAB_GROUPS` (or pass `host=` and `groups=`), then `just build` and `just init` as in [Before a course](#before-a-course). `just release` needs git, so it works only in a clone. To try a package before a release: `./package.sh OUT [REF]`.
 - **Numbering:** the major version changes when a lab can't carry over (a fresh `init` is needed, or `state/` or backups change incompatibly), the minor one for features, the patch for fixes.
 - **The book:** the lab's web image renders the guide chapters (08 on) from the commit it's built from, so a lab release pins its guides; the book's own releases (`dns-dnssec-for-operators/vX.Y.Z`, with the PDF) are separate. dns-lab v1.0.0's chapters go out in the book's v0.7.0.
-- **On a host:** `init` records the version and commit in `state/version`, and `just status` shows them, plus the checkout's if it has moved on since. To run a release, check out its tag (`git checkout dns-lab/v1.0.0`) or `main`, then `just build` and a new environment.
+- **On a host:** `init` records the version and commit in `state/version`, and `just status` shows them, plus the checkout's if it has moved on since. To run a release, use its package, or in a clone check out its tag (`git checkout dns-lab/v1.0.1`) or `main`, then `just build` and a new environment.
 
 ## Layout
 
 ```
 justfile        lifecycle recipes (init, destroy, backup, status, credentials, release)
 VERSION         the lab's version, released as the tag dns-lab/<VERSION>
+package.sh      makes the release package: this directory and the book chapters it needs
 GOAL.md         requirements and design decisions
 images/node/    node image: Ubuntu 24.04, systemd, bind9 (see its README)
 images/master/  master image: NAT gateway, lab. zone, resolver (see its README)

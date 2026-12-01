@@ -2,8 +2,8 @@ name: Publish PDF release
 
 # Release tags are per directory: <dir>/vX.Y.Z. A course's (`make release`)
 # gets the PDFs committed under <dir>/_book/ - they are not built here. A
-# lab, with no _book/ (dns-lab, `just release`), gets a release with notes
-# only.
+# lab, with no _book/ (dns-lab, `just release`), gets the package its
+# package.sh makes (the lab and the book chapters it needs), or notes only.
 on:
   push:
     tags:
@@ -26,8 +26,14 @@ jobs:
         run: |
           COURSE="${TAG%%/*}"
           if [ ! -d "$COURSE/_book" ]; then
-            echo "No $COURSE/_book: a release with notes only"
-            echo "paths=" >> "$GITHUB_OUTPUT"
+            # A lab: its package (package.sh) if it has one, else notes only.
+            if [ -x "$COURSE/package.sh" ]; then
+              "$COURSE/package.sh" dist HEAD
+              echo "paths=$(ls dist/*)" >> "$GITHUB_OUTPUT"
+            else
+              echo "No $COURSE/_book: a release with notes only"
+              echo "paths=" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           # A course may build several PDFs (e.g. a book plus
