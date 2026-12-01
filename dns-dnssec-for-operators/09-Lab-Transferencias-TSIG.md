@@ -8,7 +8,7 @@ Como allí, `groupNN` es tu grupo con dos dígitos y `G` el mismo número sin el
 
 ## Objetivo y punto de partida
 
-Al empezar, tus tres nodos están en blanco: BIND instalado y corriendo con la configuración de Ubuntu, sin zonas. `lab.` ya delega `groupNN.lab.` a `ns0`, `ns1` y `ns2.groupNN.lab.`, con el glue A y AAAA:
+Al empezar, tus tres nodos autoritativos están en blanco (`groupNN-3`, el resolver, no se usa en este escenario): BIND instalado y corriendo con la configuración de Ubuntu, sin zonas. `lab.` ya delega `groupNN.lab.` a `ns0`, `ns1` y `ns2.groupNN.lab.`, con el glue A y AAAA:
 
 | Nodo | Nombre | IPv4 | IPv6 | Rol en este laboratorio |
 | --- | --- | --- | --- | --- |

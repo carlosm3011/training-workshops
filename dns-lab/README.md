@@ -1,6 +1,6 @@
 # DNS Lab
 
-A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../dns-dnssec-for-operators/README.md). Each student group gets three BIND nodes on a shared `dns-lab` network, reachable through a web page with browser terminals. A master container is the lab's gateway to the Internet, its `lab.` parent zone and its validating resolver.
+A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../dns-dnssec-for-operators/README.md). Each student group gets four BIND nodes on a shared `dns-lab` network (three authoritative servers and a recursive resolver, `groupNN-3`), reachable through a web page with browser terminals. A master container is the lab's gateway to the Internet, its `lab.` parent zone and its validating resolver.
 
 **Students:** the lab guide is a chapter of the course book, [08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md) (Spanish): logging in, the certificate warning, each group's nodes and addresses, and modules 3, 4 and 6 done in the lab, with `delv-lab` to check the chain of trust. The lab's web page shows the same chapter (**Guía**), with each group's names and addresses filled in.
 
@@ -14,7 +14,7 @@ The rest of this README is reference. This section is the order of things for ru
 
 ### Setting up a lab host (once)
 
-- **Ubuntu 24.04** (other Linux hosts with cgroup v2 should work, but only Ubuntu 24.04 is tested; checked on kobe and lebron) with **Docker** and your user in the `docker` group, and `sudo`. The recipes call `sudo` (host settings, files the containers own), so run them in an interactive session where `sudo` can ask for your password, or give your account passwordless `sudo`. A running group takes about 120 MB of RAM (40 MB per node); kobe (4 CPUs, 8 GB) runs 6 groups using under 1 GB in all.
+- **Ubuntu 24.04** (other Linux hosts with cgroup v2 should work, but only Ubuntu 24.04 is tested; checked on kobe and lebron) with **Docker** and your user in the `docker` group, and `sudo`. The recipes call `sudo` (host settings, files the containers own), so run them in an interactive session where `sudo` can ask for your password, or give your account passwordless `sudo`. A running group takes about 160 MB of RAM (40 MB per node, four nodes); kobe (4 CPUs, 8 GB) runs 6 groups using about 1 GB in all.
 - **[just](https://just.systems) 1.15 or later**: `sudo apt install just`.
 - A **DNS name** for the host, and **ports 80 and 443** free (stop any other web server or proxy on the host) and reachable from where the students are. Nothing else needs to be open; the web app's port 8080 listens on loopback only.
 - Clone this repository on the host and work in `dns-lab/`, or download a release's package instead of cloning ([Versions and releases](#versions-and-releases)). Optionally, put the defaults for this host in `dns-lab/.env` ([Parameters](#parameters)).
@@ -203,7 +203,7 @@ sudo sysctl -p /etc/sysctl.d/90-dns-lab.conf
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `groups` | `6` | Number of student groups, 1–99. Each gets nodes `groupNN-0`, `groupNN-1` and `groupNN-2`. |
+| `groups` | `6` | Number of student groups, 1–99. Each gets nodes `groupNN-0`, `-1` and `-2` (authoritative) and `groupNN-3` (the resolver, #79). |
 | `host` | `kobe.labs.lacnic.net` | Public name of the lab host: the web page's URL and certificate. |
 
 Set them on the command line (`just groups=3 host=lab.example.org init`) or, to make them stick on a host, in a `.env` file next to the justfile:
@@ -298,8 +298,8 @@ Directories marked with an issue number are created by that issue.
         └──────┬───────┘
                │ 10.53.0.1 / fd53::1
    dns-lab (internal: no route out except via the master)
-     ┌─────────┼──────────┬── … ──┐
- group01-0  group01-1  group01-2   groupNN-N
+     ┌─────────┼──────────┬──────────┬── … ──┐
+ group01-0  group01-1  group01-2  group01-3   groupNN-N
 ```
 
 | Container | IPv4 | IPv6 |
@@ -307,12 +307,14 @@ Directories marked with an issue number are created by that issue.
 | master | `10.53.0.1` | `fd53::1` |
 | `groupGG-N` | `10.53.GG.(10+N)` | `fd53::GG:(10+N)` |
 | e.g. `group01-0` | `10.53.1.10` | `fd53::1:10` |
+| e.g. `group01-3`, group01's resolver | `10.53.1.13` | `fd53::1:13` |
 | host's end of the bridge | `10.53.255.254` | `fd53::ffff` |
 
 - Nodes route to the Internet only through the master, and use it as their resolver. If the master is stopped, the nodes are cut off.
 - IPv6 works between all containers on `dns-lab`, but there's no IPv6 route to the Internet in M0.
 - All nodes share one subnet, so groups can reach each other's nodes directly.
-- Each group's zone is `groupNN.lab.`, delegated from the master's `lab.` zone to `ns0`, `ns1` and `ns2.groupNN.lab.`, the group's three nodes in order. Students change their NS, glue and DS in `lab.` through the web page's registrar section.
+- Each group has four nodes (#79): `groupNN-0` to `-2` for its zone, and `groupNN-3` for the group's own recursive resolver, used by the resolver scenarios. The resolver node is labelled `dnslab.kind=resolver` (the others `authoritative`), and the page marks it "· resolver". It runs the justfile's `resolver_image`, the node image for now (BIND), so that another resolver (Unbound, #27) can replace it without touching the authoritative nodes. Scenarios that don't use it leave it blank.
+- Each group's zone is `groupNN.lab.`, delegated from the master's `lab.` zone to `ns0`, `ns1` and `ns2.groupNN.lab.`, the group's three authoritative nodes in order; the resolver isn't in the delegation. Students change their NS, glue and DS in `lab.` through the web page's registrar section.
 - The master's resolver validates `lab.` names with `lab.`'s own trust anchor. `dig` shows the `ad` flag as usual; for `delv`, use the nodes' `delv-lab` wrapper (see [images/node](images/node/README.md)).
 
 ## Web page
