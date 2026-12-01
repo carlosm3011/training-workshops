@@ -9,10 +9,11 @@
 #   --no-reset: skip clearing the nodes (fresh nodes from init)
 #
 # For each group, in parallel:
-#   1. reset its three nodes: stop named, empty /etc/bind, /var/cache/bind and
-#      /var/lib/bind, put the image's stock files back (dnslab-seed), keeping
-#      the node's rndc key, and start named;
-#   2. run the scenario's setup.sh on each node, in order 0, 1, 2, then its
+#   1. reset its nodes (lib.sh's NODES: 0-2 and the resolver, 3): stop
+#      named, empty /etc/bind, /var/cache/bind and /var/lib/bind, put the
+#      image's stock files back (dnslab-seed), keeping the node's rndc key,
+#      and start named;
+#   2. run the scenario's setup.sh on each node, in order 0, 1, 2, 3, then its
 #      setup-group.sh (if any) on the host, sourced like solve.sh (run.sh);
 #   3. replace the group's NS, glue and DS in lab. with the scenario's
 #      (lab.sh), or the default delegation, and flush them from the resolver.
@@ -32,7 +33,7 @@ scenario=$1; shift
 [ -f "$dir/$scenario/scenario.env" ] || { echo "no scenario '$scenario' (see: just scenarios)" >&2; exit 1; }
 for grp in "$@"; do
     [[ $grp =~ ^group[0-9][0-9]$ ]] || { echo "not a group name: $grp" >&2; exit 2; }
-    for n in 0 1 2; do
+    for n in $NODES; do
         docker container inspect "$grp-$n" >/dev/null 2>&1 || { echo "$grp-$n: no such container" >&2; exit 1; }
     done
 done
@@ -56,7 +57,7 @@ provision() {
     local grp=$1 g=$((10#${1#group})) n
     local -a env; read -ra env <<<"$(group_env "$grp" | tr '\n' ' ')"
     if $reset; then
-        for n in 0 1 2; do
+        for n in $NODES; do
             if [ "$(docker inspect -f '{{.State.Running}}' "$grp-$n")" != true ]; then
                 docker start "$grp-$n" >/dev/null
                 for _ in $(seq 60); do
@@ -67,7 +68,7 @@ provision() {
             docker exec "$grp-$n" sh -c "$reset_node" || { echo "$grp-$n: reset failed" >&2; return 1; }
         done
     fi
-    for n in 0 1 2; do
+    for n in $NODES; do
         local -a e=(-e "NODE=$n" -e "IPV4=10.53.$g.$((10 + n))" -e "IPV6=fd53::$g:$((10 + n))")
         local v; for v in "${env[@]}"; do e+=(-e "$v"); done
         docker exec -i "${e[@]}" "$grp-$n" bash -s < "$dir/$scenario/setup.sh" \

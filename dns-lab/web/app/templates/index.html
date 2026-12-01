@@ -38,7 +38,7 @@
 <div id="reset">
   <h3>Volver al inicio del escenario</h3>
   <p class="hint">
-    Deja {{ "los tres nodos del grupo" if user == "instructor" else "tus tres nodos" }} como al comienzo de
+    Deja {{ "los nodos del grupo" if user == "instructor" else "tus nodos" }} como al comienzo de
     «<span class="scenario-title">{{ scenario.title }}</span>»: se pierde lo que se hizo en
     ellos (configuración de BIND, zonas y claves), y la
     delegación y los DS de la zona en <code>lab.</code> vuelven a los iniciales. Antes se guarda una
@@ -66,7 +66,7 @@
   <p class="hint">
     Antes de cada vuelta al inicio o cambio de escenario se guarda una copia de seguridad del
     laboratorio. Descarga la parte de {{ "un grupo" if user == "instructor" else "tu grupo" }}: los archivos de BIND
-    de {{ "sus" if user == "instructor" else "tus" }} tres nodos (configuración, zonas y claves) y <code>lab.txt</code>, con la
+    de {{ "sus" if user == "instructor" else "tus" }} nodos (configuración, zonas y claves) y <code>lab.txt</code>, con la
     delegación y los DS de la zona en <code>lab.</code> en ese momento.
   </p>
   {% if groups | length > 1 %}

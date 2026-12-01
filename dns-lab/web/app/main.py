@@ -1,7 +1,7 @@
 """The lab web page: login, the node list, and container controls.
 
-A group logs in and sees only its own three nodes; the instructor sees
-every node and the master. All container access goes through
+A group logs in and sees only its own nodes (three authoritative servers and
+its resolver, #79); the instructor sees every node and the master. All container access goes through
 ``allowed()``: the browser only ever names a container, and the server
 decides whether this session may touch it.
 
@@ -148,6 +148,8 @@ def describe(container) -> dict:
         "name": container.name,
         "role": container.labels.get("dnslab.role"),
         "group": container.labels.get("dnslab.group"),
+        # A node's job (#79): "authoritative" (0-2) or "resolver" (3).
+        "kind": container.labels.get("dnslab.kind", "authoritative"),
         "status": state.get("Status"),
         "ipv4": net.get("IPAddress") or "",
         "ipv6": net.get("GlobalIPv6Address") or "",
@@ -628,7 +630,7 @@ def api_delegation_set(request: Request, group: str, text: str = Body(..., embed
 
 # --- Scenarios from the page (#57, #58) ----------------------------------------
 #
-# The instructor switches the lab's scenario, and a group puts its three
+# The instructor switches the lab's scenario, and a group puts its
 # nodes back at the active scenario's start, with the same scripts as `just
 # scenario-apply` and `just scenario-reset`: scenarios/backup.sh, then
 # scenarios/apply.sh, copied into the image (lab/, laid out as in the
@@ -772,7 +774,7 @@ def api_reset(request: Request, group: str):
 #
 # The lab's backups (backup.sh) hold every group's nodes, the credentials and
 # lab.'s keys, so they never leave the host. A group downloads its own part
-# of any of them, cut when it's asked for: its three nodes' BIND files and
+# of any of them, cut when it's asked for: its nodes' BIND files and
 # lab.txt, its records in lab. at the time. The instructor, any group's part.
 
 BACKUPS = STATE / "backups"
@@ -830,14 +832,15 @@ def lab_records(full: tarfile.TarFile, group: str) -> str:
 
 
 def group_slice(path: Path, group: str, root: str) -> bytes:
-    """The group's part of a backup, as a .tar.gz under ROOT/: groupNN-0..2/
-    (each node's etc-bind, var-lib-bind, var-cache-bind) and lab.txt."""
+    """The group's part of a backup, as a .tar.gz under ROOT/: groupNN-N/ for
+    each of its nodes (etc-bind, var-lib-bind, var-cache-bind; three in a
+    backup from before #79, four since) and lab.txt."""
     out = io.BytesIO()
     with tarfile.open(path) as full, tarfile.open(fileobj=out, mode="w:gz") as part:
         top = tarfile.TarInfo(root)
         top.type, top.mode, top.mtime = tarfile.DIRTYPE, 0o755, int(time.time())
         part.addfile(top)
-        prefix = re.compile(rf"^nodes/({group}-[0-2](/.*)?)$")
+        prefix = re.compile(rf"^nodes/({group}-\d(/.*)?)$")
         for m in full:
             if not (m.isfile() or m.isdir()) or not (match := prefix.match(m.name.rstrip("/"))):
                 continue

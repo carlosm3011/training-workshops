@@ -5,17 +5,22 @@
 MASTER=dnslab-master
 LAB_TTL=60  # lab.'s TTL, as the web page uses
 
+# A group's nodes (#79): 0-2 serve its zone (ns0-2 in lab.), 3 is its
+# recursive resolver. Node N is groupNN-N at 10.53.G.(10+N), fd53::G:(10+N).
+NODES="0 1 2 3"
+
 # The variables a scenario's scripts get for a group (scenarios/README.md),
-# exported: GROUP NN G ZONE MASTER4 MASTER6 NODE0_IPV4 … NODE2_IPV6.
+# exported: GROUP NN G ZONE MASTER4 MASTER6 NODE0_IPV4 … NODE3_IPV6.
 group_vars() {
     export GROUP=$1 NN=${1#group} G=$((10#${1#group})) ZONE=$1.lab MASTER4=10.53.0.1 MASTER6=fd53::1
     local n
-    for n in 0 1 2; do export "NODE${n}_IPV4=10.53.$G.$((10 + n))" "NODE${n}_IPV6=fd53::$G:$((10 + n))"; done
+    for n in $NODES; do export "NODE${n}_IPV4=10.53.$G.$((10 + n))" "NODE${n}_IPV6=fd53::$G:$((10 + n))"; done
 }
 
 # The same, as KEY=value lines, for `docker exec -e`.
 group_env() {
-    ( group_vars "$1"; for v in GROUP NN G ZONE MASTER4 MASTER6 NODE0_IPV4 NODE0_IPV6 NODE1_IPV4 NODE1_IPV6 NODE2_IPV4 NODE2_IPV6; do echo "$v=${!v}"; done )
+    ( group_vars "$1"; for v in GROUP NN G ZONE MASTER4 MASTER6; do echo "$v=${!v}"; done
+      for n in $NODES; do echo "NODE${n}_IPV4=10.53.$G.$((10 + n))"; echo "NODE${n}_IPV6=fd53::$G:$((10 + n))"; done )
 }
 
 # node N CMD…: run CMD in the group's node N (stdin passed through).
@@ -38,7 +43,8 @@ retry() {
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then echo "ok   $GROUP: $what"; else echo "FAIL $GROUP: $what" >&2; return 1; fi; }
 check_not() { local what=$1; shift; if "$@" >/dev/null 2>&1; then echo "FAIL $GROUP: $what" >&2; return 1; else echo "ok   $GROUP: $what"; fi; }
 
-# The default delegation of the group's zone in lab., as lab_records prints it.
+# The default delegation of the group's zone in lab., as lab_records prints
+# it: to the three authoritative nodes, not the resolver.
 lab_default() {
     local n
     for n in 0 1 2; do
