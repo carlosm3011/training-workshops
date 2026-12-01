@@ -190,3 +190,29 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .scenario-line { margin: 0 0 0.75rem; }
 .scenario-line a { color: var(--accent); }
 .guide #placeholders { border-left: 3px solid var(--accent); padding-left: 0.75rem; }
+
+/* Scenarios from the page (#57, #58) */
+button.danger { border-color: var(--accent); color: var(--accent); }
+button.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.notice { padding: 0.6rem 0.9rem; margin: 0 0 1rem; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+.notice a { color: var(--accent); }
+#reset { margin-top: 1.5rem; }
+#reset h3 { font-size: 0.95rem; margin: 0 0 0.25rem; }
+#reset .buttons, #scenario-form .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+#reset select, #scenario-form input[type=text] {
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+}
+#escenario h2 { font-size: 1.05rem; margin-top: 0; }
+#scenario-list { margin-bottom: 1rem; }
+#scenario-list td { white-space: normal; vertical-align: top; }
+#scenario-list label { cursor: pointer; }
+#scenario-list a { color: var(--accent); }
+#scenario-form > label { display: block; margin-bottom: 0.4rem; }
+.badge { font-size: 0.75rem; padding: 0 0.4rem; border-radius: 4px; background: var(--ok); color: var(--card); vertical-align: middle; }
+#scenario-groups { padding-left: 1.2rem; }
+#scenario-log { max-height: 20rem; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem; font: 0.8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

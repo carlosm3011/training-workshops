@@ -1,6 +1,7 @@
 # The lab web page (see README.md). Runs with the host's Docker socket
 # mounted, so it can manage the lab's containers and run nsupdate in the
 # master with docker exec; it is not attached to the dns-lab network.
+# It also runs the scenario scripts (#57, #58), so it has the Docker CLI.
 
 # The lab guides (#32, #56), rendered from the book's chapters: the common
 # one and each scenario's. `just build` passes the book's directory and
@@ -18,11 +19,20 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
+# The Docker CLI, for the scenario scripts; it talks to the host's socket.
+RUN apt-get update && apt-get install -y --no-install-recommends docker-cli \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY --from=guide /build/guides ./guides
+# The scenario scripts the page runs to switch scenarios and reset groups
+# (#57, #58), with the book's chapters where they are in the repository,
+# since the scripts check the catalog against them.
+COPY --from=scenarios . ./lab/dns-lab/scenarios/
+COPY --from=book *.md ./lab/dns-dnssec-for-operators/
 
 # xterm.js for the terminals (#9), served from the image rather than a CDN
 # so students' browsers only need to reach the lab. Pinned by checksum.

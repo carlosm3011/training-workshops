@@ -14,7 +14,9 @@ Writes OUT_DIR/<chapter>.html for each chapter, an HTML fragment with the
 groupNN/G placeholders still in it (the guide in an <article>, with a table
 of contents after the title), and OUT_DIR/index.json:
 
-    {"common": "08-…", "scenarios": {"tsig": {"title": "…", "chapter": "09-…"}, …}}
+    {"common": "08-…", "scenarios": {"tsig": {"title": "…", "description": "…", "chapter": "09-…"}, …}}
+
+with the scenarios in the catalog's order.
 
 The app fills in a group with guide.personalize(). Each chapter must have
 exactly one paragraph explaining the placeholders (with `NN` or `G` in code),
@@ -93,9 +95,9 @@ if catalog.returncode != 0:
     fail(f"the scenario catalog has problems:\n{catalog.stderr}")
 index = {"common": None, "scenarios": {}}
 for line in catalog.stdout.splitlines():
-    name, _order, title, _description, chapter = line.split("\t")
+    name, _order, title, description, chapter = line.split("\t")
     stem = chapter[: -len(".md")]
-    index["scenarios"][name] = {"title": title, "chapter": stem}
+    index["scenarios"][name] = {"title": title, "description": description, "chapter": stem}
     if name == "blank":
         index["common"] = stem
 

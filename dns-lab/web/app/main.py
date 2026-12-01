@@ -12,8 +12,10 @@ Configuration (environment, set by the justfile):
   DNSLAB_NETWORK         Docker network whose addresses are shown (dns-lab)
   DNSLAB_BRANDING        directory with the login page's logos, title.txt and
                          intro.txt (/run/dnslab/branding); may be empty
-  DNSLAB_SCENARIO        file holding the active scenario's name
-                         (/run/dnslab/scenario); missing means blank
+  DNSLAB_STATE           the lab's state/ directory (/run/dnslab/state): its
+                         "scenario" file holds the active scenario's name
+                         (missing means blank); the page writes it, and
+                         backs up the lab, when it switches scenarios (#57)
 """
 
 import asyncio
@@ -22,6 +24,9 @@ import json
 import os
 import re
 import secrets
+import subprocess
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -164,8 +169,10 @@ def index(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
+    active = active_scenario()
     return templates.TemplateResponse(request, "index.html", {
-        "user": user, "groups": visible_groups(user), "scenario": GUIDES["scenarios"][active_scenario()]})
+        "user": user, "groups": visible_groups(user), "active": active,
+        "scenario": GUIDES["scenarios"][active], "scenarios": GUIDES["scenarios"]})
 
 
 def visible_groups(user: str) -> list[str]:
@@ -179,7 +186,8 @@ def visible_groups(user: str) -> list[str]:
 GUIDES_DIR = HERE.parent / "guides"
 GUIDES = json.loads((GUIDES_DIR / "index.json").read_text(encoding="utf-8"))
 CHAPTERS = {p.stem: p.read_text(encoding="utf-8") for p in GUIDES_DIR.glob("*.html")}
-SCENARIO_FILE = Path(os.environ.get("DNSLAB_SCENARIO", "/run/dnslab/scenario"))
+STATE = Path(os.environ.get("DNSLAB_STATE", "/run/dnslab/state"))
+SCENARIO_FILE = STATE / "scenario"
 
 
 def active_scenario() -> str:
@@ -293,7 +301,11 @@ def api_nodes(request: Request):
     nodes = [describe(c) for c in lab_containers() if allowed(user, c)]
     # Master first, then nodes in name order.
     nodes.sort(key=lambda n: (n["role"] != "master", n["name"]))
-    return {"user": user, "nodes": nodes}
+    active = active_scenario()
+    # The page follows scenario switches and resets (#57, #58) in this poll too.
+    return {"user": user, "nodes": nodes,
+            "scenario": {"name": active, "title": GUIDES["scenarios"][active]["title"]},
+            "jobs": visible_jobs(user)}
 
 
 @app.post("/api/nodes/{name}/{action}")
@@ -426,9 +438,14 @@ def flush_resolver(zone: dns.name.Name) -> None:
     master_run(["rndc", "flushtree", zone.to_text(), "resolver"])
 
 
-def ds_zone_for(user: str, group: str) -> dns.name.Name:
+def check_group(user: str, group: str) -> None:
+    """403 unless ``group`` exists and is this user's (the instructor's: any)."""
     if not GROUP_RE.match(group) or group not in CREDENTIALS or user not in ("instructor", group):
         raise HTTPException(status_code=403, detail="forbidden")
+
+
+def ds_zone_for(user: str, group: str) -> dns.name.Name:
+    check_group(user, group)
     return zone_of(group)
 
 
@@ -603,6 +620,146 @@ def api_delegation_set(request: Request, group: str, text: str = Body(..., embed
     flush_resolver(zone)
     n = len(new)
     return delegation_response(zone, f"Delegación actualizada en {PARENT.to_text()}: {n} servidor{'es' if n > 1 else ''}.")
+
+
+# --- Scenarios from the page (#57, #58) ----------------------------------------
+#
+# The instructor switches the lab's scenario, and a group puts its three
+# nodes back at the active scenario's start, with the same scripts as `just
+# scenario-apply` and `just scenario-reset`: scenarios/backup.sh, then
+# scenarios/apply.sh, copied into the image (lab/, laid out as in the
+# repository) and run with the Docker CLI over the socket. A switch writes
+# state/scenario only once every group is at the new start, so after a
+# failure the previous scenario is still the active one.
+#
+# Each switch or reset is a job, run in a thread; the page follows it in
+# /api/nodes. A group takes part in one job at a time, so a second switch,
+# or resetting a group that's being reset, is refused (409). Jobs live in
+# this process's memory: the app runs as a single uvicorn worker.
+
+SCRIPTS = HERE.parent / "lab" / "dns-lab" / "scenarios"
+JOB_SHOWN_FOR = 600  # seconds a finished job stays on the page
+
+
+class Job:
+    def __init__(self, kind: str, scenario: str, groups: list[str]):
+        self.kind = kind  # "switch" or "reset"
+        self.scenario = scenario
+        self.groups = groups
+        self.state = "running"  # then "ok" or "failed"
+        self.done: set[str] = set()
+        self.failed: set[str] = set()
+        self.backup = ""
+        self.error = ""
+        self.log: list[str] = []
+        self.started = time.time()
+        self.finished: float | None = None
+
+    def json(self, user: str) -> dict:
+        """What ``user`` sees: a group, only its own part, without the log,
+        the backup's name, or a switch's error (which names other groups)."""
+        instructor = user == "instructor"
+        mine = self.groups if instructor else [user]
+        d = {"kind": self.kind, "scenario": self.scenario, "title": GUIDES["scenarios"][self.scenario]["title"],
+             "state": self.state, "groups": mine,
+             "done": [g for g in mine if g in self.done], "failed": [g for g in mine if g in self.failed],
+             "error": self.error if instructor or self.kind == "reset" else "",
+             "seconds": int((self.finished or time.time()) - self.started)}
+        if instructor:
+            d.update(backup=self.backup, log=self.log[-200:])
+        return d
+
+
+jobs_lock = threading.Lock()
+running: dict[str, Job] = {}  # group -> the job it's taking part in
+latest: dict[str, Job] = {}  # group -> the last job it took part in
+
+
+def visible_jobs(user: str) -> list[dict]:
+    """The user's groups' latest jobs: running, or finished in the last JOB_SHOWN_FOR seconds."""
+    now = time.time()
+    with jobs_lock:
+        jobs = {id(j): j for g in visible_groups(user) if (j := latest.get(g))}.values()
+    shown = [j for j in jobs if j.finished is None or now - j.finished < JOB_SHOWN_FOR]
+    return [j.json(user) for j in sorted(shown, key=lambda j: j.started)]
+
+
+def start_job(kind: str, scenario: str, groups: list[str]) -> Job:
+    with jobs_lock:
+        if busy := sorted(g for g in groups if g in running):
+            raise HTTPException(status_code=409, detail=(
+                "Ya hay un cambio de escenario o una vuelta al inicio en curso; espera a que termine."
+                if kind == "switch" else
+                f"{busy[0]} ya está volviendo al inicio o cambiando de escenario; espera a que termine."))
+        job = Job(kind, scenario, groups)
+        for g in groups:
+            running[g] = latest[g] = job
+    threading.Thread(target=run_job, args=(job,), daemon=True).start()
+    return job
+
+
+def run_job(job: Job) -> None:
+    previous = active_scenario()
+    try:
+        backup = subprocess.run([SCRIPTS / "backup.sh", STATE], capture_output=True, text=True)
+        job.log += (backup.stdout + backup.stderr).splitlines()
+        if backup.returncode != 0:
+            job.failed.update(job.groups)
+            job.error = "No se pudo guardar la copia de seguridad, así que no se cambió nada."
+            return
+        if m := re.match(r"saved (\S+)", backup.stdout):
+            job.backup = Path(m.group(1)).name
+        apply = subprocess.Popen([SCRIPTS / "apply.sh", job.scenario, *job.groups],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in apply.stdout:
+            line = line.rstrip()
+            job.log.append(line)
+            # apply.sh prints "groupNN: SCENARIO" as each group gets there.
+            if (m := re.match(r"(group\d\d): (\S+)$", line)) and m.group(2) == job.scenario:
+                job.done.add(m.group(1))
+        if apply.wait() != 0:
+            job.failed.update(g for g in job.groups if g not in job.done)
+            if job.kind == "switch":
+                job.error = (f"Falló para {' '.join(sorted(job.failed))} (mira el registro). El escenario activo "
+                             f"sigue siendo «{GUIDES['scenarios'][previous]['title']}».")
+            else:
+                job.error = "No se pudo volver al inicio del escenario. Avísale al instructor."
+            return
+        if job.kind == "switch":
+            # Written in place, as scenario-apply does.
+            SCENARIO_FILE.write_text(job.scenario + "\n", encoding="utf-8")
+    except Exception as e:  # anything unexpected still ends the job, as failed
+        job.log.append(f"error: {e}")
+        job.failed.update(g for g in job.groups if g not in job.done)
+        job.error = job.error or "Error inesperado (mira el registro)."
+    finally:
+        job.state = "failed" if job.error else "ok"
+        job.finished = time.time()
+        with jobs_lock:
+            for g in job.groups:
+                running.pop(g, None)
+
+
+@app.post("/api/scenario", status_code=202)
+def api_scenario(request: Request, scenario: str = Body(...), confirm: str = Body(...)):
+    """Switch the lab to ``scenario``: every group back to its start. The
+    instructor only, confirming with the scenario's name."""
+    if require_user(request) != "instructor":
+        raise HTTPException(status_code=403, detail="forbidden")
+    if scenario not in GUIDES["scenarios"]:
+        raise HTTPException(status_code=404, detail="No existe ese escenario.")
+    if confirm.strip() != scenario:
+        raise HTTPException(status_code=400, detail=f"Para confirmar, escribe el nombre del escenario: {scenario}")
+    return start_job("switch", scenario, visible_groups("instructor")).json("instructor")
+
+
+@app.post("/api/reset/{group}", status_code=202)
+def api_reset(request: Request, group: str):
+    """Put ``group``'s nodes back at the active scenario's start: the group
+    itself, or the instructor for any group."""
+    user = require_user(request)
+    check_group(user, group)
+    return start_job("reset", active_scenario(), [group]).json(user)
 
 
 # --- Terminals ---------------------------------------------------------------

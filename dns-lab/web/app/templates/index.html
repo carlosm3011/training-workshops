@@ -10,10 +10,14 @@
 <nav class="tabs" role="tablist">
   <button type="button" role="tab" id="tab-nodos" aria-controls="nodos" aria-selected="true">Nodos</button>
   <button type="button" role="tab" id="tab-registrador" aria-controls="registrar" aria-selected="false">Registrador</button>
+  {% if user == "instructor" %}
+  <button type="button" role="tab" id="tab-escenario" aria-controls="escenario" aria-selected="false">Escenario</button>
+  {% endif %}
 </nav>
+<p id="scenario-notice" class="notice" role="status" data-scenario="{{ active }}" hidden></p>
 
 <section id="nodos" role="tabpanel" aria-labelledby="tab-nodos">
-<p class="scenario-line">Escenario: <strong>{{ scenario.title }}</strong> · <a href="/guide" target="_blank">Guía</a></p>
+<p class="scenario-line">Escenario: <strong class="scenario-title">{{ scenario.title }}</strong> · <a href="/guide" target="_blank">Guía</a></p>
 <p class="hint">
   Haz clic en el nombre de un nodo para abrir una terminal en una pestaña nueva.
   Después de cambiar la configuración, usa <code>rndc reload</code> o
@@ -27,6 +31,32 @@
   <tbody><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody>
 </table>
 <p id="message" class="error" hidden></p>
+
+<div id="reset">
+  <h3>Volver al inicio del escenario</h3>
+  <p class="hint">
+    Deja {{ "los tres nodos del grupo" if user == "instructor" else "tus tres nodos" }} como al comienzo de
+    «<span class="scenario-title">{{ scenario.title }}</span>»: se pierde lo que se hizo en
+    ellos (configuración de BIND, zonas y claves), y la
+    delegación y los DS de la zona en <code>lab.</code> vuelven a los iniciales. Antes se guarda una
+    copia de seguridad del laboratorio.
+  </p>
+  <div class="buttons">
+    {% if groups | length > 1 %}
+    <select id="reset-group" aria-label="Grupo">
+      {% for g in groups %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+    </select>
+    {% else %}
+    <input type="hidden" id="reset-group" value="{{ groups[0] }}">
+    {% endif %}
+    <button type="button" id="reset-start">Volver al inicio…</button>
+    <span id="reset-confirm" hidden>
+      ¿Seguro? <button type="button" id="reset-yes" class="danger">Sí, volver al inicio</button>
+      <button type="button" id="reset-no" class="link">Cancelar</button>
+    </span>
+  </div>
+  <p id="reset-status" role="status" hidden></p>
+</div>
 </section>
 
 <section id="registrar" role="tabpanel" aria-labelledby="tab-registrador" data-groups="{{ groups | join(' ') }}" hidden>
@@ -86,8 +116,48 @@
     <p id="ds-message" hidden></p>
   </div>
 </section>
+{% if user == "instructor" %}
+<section id="escenario" role="tabpanel" aria-labelledby="tab-escenario" hidden>
+  <h2>Escenario activo: <span class="scenario-title">{{ scenario.title }}</span></h2>
+  <p class="hint">
+    Cambiar el escenario deja a <strong>todos los grupos</strong> en el punto de partida del nuevo:
+    se reemplazan la configuración de BIND, las zonas y las claves de cada nodo, y la delegación y
+    los DS de cada grupo en <code>lab.</code>. Antes se guarda una copia de seguridad del laboratorio
+    completo; <code>just restore</code> la recupera. Los grupos ven la guía del nuevo escenario.
+  </p>
+  <form id="scenario-form">
+    <table id="scenario-list">
+      <thead><tr><th></th><th>Escenario</th><th>Guía</th></tr></thead>
+      <tbody>
+        {% for name, s in scenarios.items() %}
+        <tr>
+          <td><input type="radio" name="scenario" value="{{ name }}" id="sc-{{ name }}"{% if name == active %} checked{% endif %}></td>
+          <td><label for="sc-{{ name }}"><strong>{{ s.title }}</strong> <code>{{ name }}</code>
+            {% if name == active %}<span class="badge">activo</span>{% endif %}<br>
+            <span class="muted">{{ s.description }}</span></label></td>
+          <td><a href="/guide?scenario={{ name }}" target="_blank">{{ s.chapter[:2] }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <label for="scenario-confirm">Para confirmar, escribe el nombre del escenario elegido
+      (<code id="scenario-name">{{ active }}</code>):</label>
+    <div class="buttons">
+      <input type="text" id="scenario-confirm" name="confirm" autocomplete="off" spellcheck="false">
+      <button type="submit" class="danger">Cambiar escenario</button>
+    </div>
+  </form>
+  <p id="scenario-message" hidden></p>
+  <div id="scenario-job" hidden>
+    <p id="scenario-status" role="status"></p>
+    <ul id="scenario-groups"></ul>
+    <details><summary>Registro</summary><pre id="scenario-log"></pre></details>
+  </div>
+</section>
+{% endif %}
 <script src="/static/app.js"></script>
 <script src="/static/ds.js"></script>
 <script src="/static/delegation.js"></script>
+<script src="/static/scenario.js"></script>
 <script src="/static/tabs.js"></script>
 {% endblock %}

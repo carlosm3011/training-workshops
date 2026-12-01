@@ -4,7 +4,7 @@ A scenario is one lab session: a guide (a chapter of the course book) and the st
 
 `blank` is the default: the nodes as `just init` leaves them (BIND installed and running, no zones) and `lab.` delegating each group's zone to `ns0`–`ns2` with glue.
 
-Starting states are made only by these scripts. `apply.sh` is the one piece of code that runs them (#54): the `just` recipes call it, and the web page will too (#57). Nothing about them is done by hand.
+Starting states are made only by these scripts. `apply.sh` is the one piece of code that runs them (#54): the `just` recipes call it, and so does the web page (#57, #58). Nothing about them is done by hand.
 
 ## Files
 
@@ -137,7 +137,7 @@ For each group, in parallel:
 2. Run `setup.sh` on nodes 0, 1 and 2, in that order (so a primary on node 0 exists before its secondaries).
 3. **Replace the group's records in `lab.`**: delete its NS and DS and every A/AAAA name below its zone (found by a transfer of `lab.` on the master's loopback, so leftovers go too), add `lab.sh`'s records or the default delegation, with `lab.`'s TTL (60 s), in one `nsupdate` with the web page's key. Then `rndc flushtree` the zone from the resolver.
 
-Step 3 is `lib.sh`'s `lab_set`. It prints `groupNN: SCENARIO` per group. On a failure it names the group and node, carries on with the other groups, and exits 1. It needs bash and the docker CLI; it doesn't know about backups or `state/scenario`, which are the recipes' job (`init`, `scenario-apply`, `scenario-reset`; see the dns-lab README). `DNSLAB_SCENARIOS` points it at another catalog, for the tests.
+Step 3 is `lib.sh`'s `lab_set`. It prints `groupNN: SCENARIO` per group. On a failure it names the group and node, carries on with the other groups, and exits 1. It needs bash and the docker CLI; it doesn't know about backups or `state/scenario`, which are its callers' job: the recipes (`init`, `scenario-apply`, `scenario-reset`; see the dns-lab README) and the web page, which back up with `backup.sh`, also here so the web image gets it. `DNSLAB_SCENARIOS` points it at another catalog, for the tests.
 
 ## Checking the catalog
 

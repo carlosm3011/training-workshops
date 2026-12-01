@@ -1,9 +1,11 @@
 // Node list: polls /api/nodes every 2 s so state changes show up without
 // reloading, and sends Start/Stop/Restart to /api/nodes/<name>/<action>.
+// The same poll carries scenario switches and resets, for scenario.js.
 
 const POLL_MS = 2000;
 const STATUS = { running: "en marcha", exited: "detenido", created: "creado", restarting: "reiniciando", paused: "pausado" };
 const busy = new Set(); // containers with an action in flight
+let busyGroups = new Set(); // groups being switched or reset (#57, #58)
 
 function uptime(s) {
   if (s == null) return "";
@@ -22,7 +24,7 @@ function cell(text, cls) {
 function button(node, action, label) {
   const b = document.createElement("button");
   b.textContent = label;
-  b.disabled = busy.has(node.name)
+  b.disabled = busy.has(node.name) || busyGroups.has(node.group)
     || (action === "start" && node.status === "running")
     || (action === "stop" && node.status !== "running");
   b.addEventListener("click", () => act(node.name, action));
@@ -72,8 +74,10 @@ async function refresh() {
     const r = await fetch("/api/nodes", { cache: "no-store" });
     if (r.status === 401) { location.href = "/login"; return; }
     const data = await r.json();
+    busyGroups = new Set(data.jobs.filter((j) => j.state === "running").flatMap((j) => j.groups));
     render(data.nodes);
     showError("");
+    if (typeof scenarioUpdate === "function") scenarioUpdate(data);
   } catch (e) {
     showError("No se pudo actualizar la lista de nodos.");
   }
