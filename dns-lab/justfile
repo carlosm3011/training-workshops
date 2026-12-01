@@ -316,7 +316,8 @@ test-catalog:
     mk() { mkdir -p "$1"; printf '%s\n' "${good[@]}" > "$1/scenario.env"; printf '#!/usr/bin/env bash\n' > "$1/setup.sh"; }
 
     d=$(fresh valid); mk "$d/extra"
-    [ "$(scenarios/catalog.sh "$d" "$book" | cut -f1 | tr '\n' ' ')" = "blank extra " ] && ok "a well-formed new scenario is listed after blank" || fail "valid extra"
+    # ORDER 5: after blank (0), before the other scenarios (10 and up).
+    [ "$(scenarios/catalog.sh "$d" "$book" | cut -f1 | head -2 | tr '\n' ' ')" = "blank extra " ] && ok "a well-formed new scenario is listed by its ORDER" || fail "valid extra"
     d=$(fresh badname); mk "$d/Bad_Name"; expect badname "invalid scenario name"
     d=$(fresh noenv); mk "$d/x"; rm "$d/x/scenario.env"; expect noenv "x: no scenario.env"
     d=$(fresh nosetup); mk "$d/x"; rm "$d/x/setup.sh"; expect nosetup "x: no setup.sh"

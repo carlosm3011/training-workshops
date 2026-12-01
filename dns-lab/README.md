@@ -62,7 +62,7 @@ A lab created before #50 has no `branding/` mount: recreate the web container to
 
 - **Back up at the end of each day**: `just backup`, then copy the tarball off the host (`scp`). It holds every group's keys and zones, and the passwords.
 - **A node that misbehaves**: **Reiniciar** in the page (or `docker restart groupNN-N`). Everything students configured survives a restart.
-- **A group that wants to start over**: `just group=3 scenario-reset` puts group03 back at the start of the active scenario, after a backup: its three nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
+- **A group that wants to start over**: the group can do it itself, with **Volver al inicio del escenario** under its node list (#58); the instructor can do it for any group there, or with `just group=3 scenario-reset`. Either puts group03 back at the start of the active scenario, after a backup: its three nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
 - **A group's DS or delegation**: the instructor login can change any group's DS, NS and glue in the page, which also clears the resolver's cache for that zone.
 - **Common student problems**:
   - `systemctl` fails with `Too many open files`: the host's inotify limits are too low (see below). `init` fixes this on new labs.
@@ -89,7 +89,8 @@ just group=3 scenario-solve                 # bring group03 to the end, as the g
 - **What it doesn't touch**: anything outside those directories (packages, other files), the passwords, the web page, the certificate, `lab.`'s key. Nodes keep their rndc key. Stopped nodes are started.
 - It takes a few seconds per group, groups in parallel. A failure names the group and node (`group03-1: signing/setup.sh failed`); the other groups are still provisioned, the active scenario stays the old one, and the backup is there to restore.
 - The active scenario is in `state/scenario`, and in backups; a lab created before #54 has none and runs `blank`.
-- **Guía** in the web page shows the active scenario's chapter, and changes as soon as you switch (#56). As instructor, Guía has a menu to preview any scenario's guide, for any group. A lab created before #56 needs its web container recreated for this (`just build`, then `docker rm -f dnslab-web && just _web`).
+- **From the web page** (#57, #58): the instructor's **Escenario** tab lists the catalog (each scenario's guide one click away) and switches the lab, confirmed by typing the scenario's name, with the same scripts as `scenario-apply`: a backup first (the page shows its file name), then every group, with each group's progress, the failures and the log. **Volver al inicio del escenario**, under the node list, is `scenario-reset` for one group: a group can reset only itself, the instructor any group. A group takes part in one switch or reset at a time; the page refuses a second one meanwhile. Groups see a notice when the scenario changes, and their node buttons wait while their nodes are being reset.
+- **Guía** in the web page shows the active scenario's chapter, and changes as soon as you switch (#56). As instructor, Guía has a menu to preview any scenario's guide, for any group. A lab created before #56 needs its web container recreated for this (`just build`, then `docker rm -f dnslab-web && just _web`), and so does one created before #57 for switching and resetting from the page.
 
 ### Module 6: changing a group's delegation
 
@@ -163,7 +164,7 @@ just test-scenarios # every scenario end to end on master + 2 groups: apply, che
 just test-node      # boot a throwaway node and check it
 just test-net       # bring up master + 2 groups, check addressing and routing, tear down
 just test-master    # bring up master + group01, check lab., the resolver and DS publishing, tear down
-just test-web       # bring up master + 2 groups + web page, check login, controls, delegation and DS forms, terminals and authorization, tear down
+just test-web       # bring up master + 2 groups + web page, check login, controls, delegation and DS forms, scenario switches and resets, terminals and authorization, tear down
 just test-https     # bring up master + group01-0 + web page + Caddy, check HTTPS, tear down
 just test-init      # run the real init with 2 groups, check it, status and the scenario recipes, tear down
 just test-destroy   # destroy with no environment, answering no, destroy + init again, options; removes the images
