@@ -27,12 +27,12 @@ cd ~/training-workshops && git pull && cd dns-lab
 just build                 # rebuild the images: picks up changes and fresh apt package lists (2-3 min)
 just groups=6 init         # one group per 2-3 students; about 40 s
 just status                # every container running, with its addresses
-just credentials           # one line per group, plus the instructor
+just credentials           # one line per group, plus the instructor (kept from the last lab, #73)
 just cert                  # the certificate's SHA-256 fingerprint
 ```
 
 - `init` only builds images that are missing, so run `just build` first to get image changes (for example `htop` or apt's package lists) into a new lab.
-- Hand each group its line from `just credentials` and the URL, `https://<host>/`. The `instructor` login sees every node and the master, and its **Registrador** tab has a menu to act for any group.
+- Hand each group its line from `just credentials` and the URL, `https://<host>/`. The passwords outlive a lab: `destroy` keeps `state/credentials`, and the next `init` reuses it, adding passwords for new groups and dropping those of groups the lab no longer has, so passwords already handed out keep working. For new ones, `just reset-credentials` (everyone's) or `just group=3 reset-credentials` (one group's); either logs everyone out of the page. The `instructor` login sees every node and the master, and its **Registrador** tab has a menu to act for any group.
 - Show the students the fingerprint from `just cert`: until #11, the certificate is self-signed, and the student guide tells them to compare the fingerprint before accepting the browser's warning.
 - Point the students to the student guide, chapter 08 of the book ([08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md), also in the book's PDF, and under **Guía** in the web page with each group's own names and addresses; the instructor picks a group there).
 - Optionally, brand the login page for the course: put logos and texts in `state/branding/` (see [Branding the login page](#branding-the-login-page)).
@@ -127,7 +127,8 @@ In the file, named has rewritten everything with `$ORIGIN` lines and relative na
 ### After a course
 
 ```sh
-just destroy               # asks, backs up, removes containers, networks and state (not backups)
+just destroy               # asks, backs up, removes containers, networks and state (not backups or the credentials)
+just remove_credentials=true destroy   # the same, the credentials too: a lab that's really over
 ```
 
 Copy the last backup off the host if the students' work matters. Groups can also download their own part of any backup from the page, under **Copias de seguridad** (#70): their nodes' files and their records in `lab.`, without anything of other groups or the lab's secrets. `just restore` puts a backup back into a matching environment ([Restoring](#restoring)).
@@ -152,6 +153,7 @@ just scenario-reset # back up, put group=NN back at the active scenario's start
 just scenario-check # check whether group=NN reached the active scenario's end (phase=start: its start)
 just scenario-solve # bring group=NN to the active scenario's end, as its guide does
 just credentials    # print the web page's passwords
+just reset-credentials  # ask, then new passwords for everyone, or for group=NN; logs everyone out (yes=true: don't ask)
 just cert           # print the web page's certificate: path, expiry, SHA-256 fingerprint
 just scenarios      # list the lab scenarios (see scenarios/README.md); fails if the catalog has a problem
 just backup         # save every node's config, zones and keys, the master's state and the passwords
@@ -166,8 +168,8 @@ just test-net       # bring up master + 2 groups, check addressing and routing, 
 just test-master    # bring up master + group01, check lab., the resolver and DS publishing, tear down
 just test-web       # bring up master + 2 groups + web page, check login, controls, delegation and DS forms, scenario switches and resets, terminals and authorization, tear down
 just test-https     # bring up master + group01-0 + web page + Caddy, check HTTPS, tear down
-just test-init      # run the real init with 2 groups, check it, status and the scenario recipes, tear down
-just test-destroy   # destroy with no environment, answering no, destroy + init again, options; removes the images
+just test-init      # run the real init with 2 groups, check it, status, the scenario recipes and reset-credentials, tear down
+just test-destroy   # destroy with no environment, answering no, destroy + init again (same credentials), options; removes the images
 just test-backup    # init, sign a group zone, back up, tear down, init, restore, check it validates, tear down
 ```
 
@@ -177,12 +179,12 @@ just test-backup    # init, sign a group zone, back up, tear down, init, restore
 - it starts the nodes, the web page and Caddy;
 - it records the group count and host in `state/env`.
 
-It refuses to run, and changes nothing, if any part of an environment exists: lab containers, the networks, or state files other than backups. `just status` lists every lab container with its state and fixed addresses; stopped nodes show their addresses too. `just destroy` removes it:
+It refuses to run, and changes nothing, if any part of an environment exists: lab containers, the networks, or state files other than backups and the credentials. `just status` lists every lab container with its state and fixed addresses; stopped nodes show their addresses too. `just destroy` removes it:
 - it lists what it will remove and asks you to type `yes`; any other answer, or no answer, changes nothing;
-- it runs `just backup`, then removes every lab container, the three networks, and everything under `state/` except `state/backups/`;
+- it runs `just backup`, then removes every lab container, the three networks, and everything under `state/` except `state/backups/`, `state/branding/` and `state/credentials`, and says it kept the credentials (#73);
 - it keeps the images, so the next `init` starts in seconds.
 
-Options: `just yes=true destroy` doesn't ask, `skip_backup=true` doesn't back up, `images=true` also removes the lab images (`init` builds or pulls them again). With no environment, it says so and exits.
+Options: `just yes=true destroy` doesn't ask, `skip_backup=true` doesn't back up, `images=true` also removes the lab images (`init` builds or pulls them again), `remove_credentials=true` also removes the credentials (the backup still has them). With no environment, it says so and exits.
 
 The `test-*` recipes (except `test-node`) use the real names (`dns-lab`, `dnslab-master`, `group01-0` …), so it refuses to run while an environment exists.
 
@@ -260,7 +262,7 @@ state/          generated per environment, gitignored:
   nodes/<container>/  each node's bind mount (/etc/bind, /var/cache/bind, /var/lib/bind)
   master/             the master's bind mount, incl. the lab. zone and the web page's TSIG key
   shared/             mounted at /etc/dnslab: lab.'s trust anchor (master rw, nodes ro)
-  credentials         web page logins: instructor and one per group (mode 600)
+  credentials         web page logins: instructor and one per group (mode 600; kept by destroy, #73)
   web/session-secret  signs the web page's session cookies
   caddy/              the web page's self-signed certificate and key, until #11
   backups/            tarballs from `just backup` (never removed by the recipes)

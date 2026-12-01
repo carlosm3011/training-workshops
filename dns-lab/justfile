@@ -19,11 +19,13 @@ scenario := "blank"
 group := ""
 # scenario-check checks a group's start or end (#55).
 phase := "end"
-# destroy's options: don't back up first, don't ask, also remove the images.
-# scenario-apply also takes yes=true.
+# destroy's options: don't back up first, don't ask, also remove the images,
+# also remove the web page's credentials (kept otherwise, #73).
+# scenario-apply and reset-credentials also take yes=true.
 skip_backup := "false"
 yes := "false"
 images := "false"
+remove_credentials := "false"
 
 network := "dns-lab"
 state := justfile_directory() / "state"
@@ -130,7 +132,11 @@ destroy: _check
     echo "This removes the dns-lab environment on this host:"
     echo "  containers ($(echo "$found" | grep -c '^container ' || true)): $(list container)"
     echo "  networks: $(list network)"
-    echo "  everything under {{state}} except backups/ and branding/"
+    if [ "{{remove_credentials}}" = true ]; then
+        echo "  everything under {{state}} except backups/ and branding/, the credentials included"
+    else
+        echo "  everything under {{state}} except backups/, branding/ and the credentials"
+    fi
     if [ "{{images}}" = true ]; then echo "  the lab images"; fi
     if [ "{{skip_backup}}" != true ]; then echo "It runs 'just backup' first."; else echo "No backup (skip_backup=true)."; fi
     if [ "{{yes}}" != true ]; then
@@ -141,9 +147,13 @@ destroy: _check
         if [ -r "{{state}}/env" ]; then just backup
         else echo "No {{state}}/env (an incomplete init?), so no backup." >&2; fi
     fi
-    just _teardown
+    just remove_credentials={{remove_credentials}} _teardown
     if [ "{{images}}" = true ]; then just _rmi; fi
     echo "destroyed the environment; backups are kept in {{state}}/backups"
+    if [ "{{remove_credentials}}" != true ] && [ -e "{{state}}/credentials" ]; then
+        echo "Kept {{state}}/credentials: the next init uses the same passwords, so the ones handed out keep working."
+        echo "For new ones: 'just reset-credentials' after init, or 'just remove_credentials=true destroy'."
+    fi
 
 # Save every node's config, zones and keys, the master's state and the credentials to state/backups.
 backup: _check
@@ -288,6 +298,36 @@ _group:
 credentials:
     @[ -r "{{state}}/credentials" ] && cat "{{state}}/credentials" \
         || { echo "No credentials yet: {{state}}/credentials is created by 'just init'." >&2; exit 1; }
+
+# New web page passwords: everyone's, or one group's (group=NN); logs everyone out (yes=true doesn't ask).
+reset-credentials: _check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    f="{{state}}/credentials"
+    [ -r "$f" ] || { echo "No credentials yet: $f is created by 'just init'." >&2; exit 1; }
+    if [ -n "{{group}}" ]; then who=$(just group={{group}} _group); else who=""; fi
+    echo "This gives ${who:-the instructor and every group} a new password for the web page; the old one stops working."
+    echo "Everyone logged in is logged out, every group included."
+    if [ "{{yes}}" != true ]; then
+        read -r -p "Type yes to go ahead: " answer || true
+        [ "${answer:-}" = yes ] || { echo "Nothing changed." >&2; exit 1; }
+    fi
+    pw() { tr -dc 'abcdefghijkmnpqrstuvwxyz23456789' < /dev/urandom | head -c 12 || true; }
+    text=""
+    while IFS= read -r line; do
+        set -- $line
+        if [[ $line != \#* ]] && [ $# -ge 2 ] && { [ -z "$who" ] || [ "$1" = "$who" ]; }; then line="$1 $(pw)"; fi
+        text+="$line"$'\n'
+    done < "$f"
+    # Rewritten in place, as is the session secret: the web container mounts both files.
+    printf '%s' "$text" > "$f"
+    [ ! -e "{{state}}/web/session-secret" ] || head -c 32 /dev/urandom | base64 > "{{state}}/web/session-secret"
+    if docker container inspect {{web_name}} >/dev/null 2>&1; then
+        docker restart {{web_name}} >/dev/null
+        for _ in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:{{web_port}}/login 2>/dev/null && break; sleep 1; done
+        echo "restarted {{web_name}}"
+    fi
+    if [ -n "$who" ]; then grep "^$who " "$f"; else cat "$f"; fi
 
 # Build the lab images.
 build:
@@ -1151,7 +1191,7 @@ test-https: build
         && ok "from outside the host ($hostip): 443 answers, {{web_port}} doesn't" || fail "port {{web_port}} reachable on $hostip"
     echo "all https checks passed"
 
-# Run the real `init` with 2 groups, check it, `status` and a second `init`; tear down (keeps state/backups).
+# Run the real `init` with 2 groups, check it, `status`, a second `init`, the scenario recipes and reset-credentials; tear down (keeps state/backups and any kept credentials).
 test-init: build
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1162,7 +1202,10 @@ test-init: build
     mkdir -p "{{state}}/backups"
     old=$(ls "{{state}}/backups")
     new() { ls "{{state}}/backups" | grep -vxF "$old" || true; }
-    trap 'for f in $(new); do rm -f "{{state}}/backups/$f"; done; just _teardown' EXIT
+    # Credentials kept from a lab (#73) wait outside state/ while this runs.
+    held=$(mktemp -d); [ ! -e "{{state}}/credentials" ] || mv "{{state}}/credentials" "$held/"
+    unhold() { [ ! -e "$held/credentials" ] || mv "$held/credentials" "{{state}}/"; rm -rf "$held"; }
+    trap 'for f in $(new); do rm -f "{{state}}/backups/$f"; done; just remove_credentials=true _teardown; unhold' EXIT
     ok() { echo "ok   $*"; }
     fail() { echo "FAIL $*" >&2; exit 1; }
     x() { docker exec group01-0 "$@"; }
@@ -1232,6 +1275,31 @@ test-init: build
     msg=$(just group=1 scenario-check 2>&1) && fail "scenario-check passed with a zone on group01-1"
     [[ $msg == *"FAIL group01: group01-1: no zone in named.conf.local"* && $msg == *"group01 is not at the end of scenario blank"* ]] \
         && ok "scenario-check reports what's wrong and exits non-zero" || fail "check failure: $msg"
+
+    # reset-credentials (#73)
+    pass() { awk -v u="$1" '$1 == u { print $2 }' "{{state}}/credentials"; }
+    login() { curl -s -o /dev/null -w '%{http_code}' -c "$2" -b "$2" --data-urlencode "username=$1" --data-urlencode "password=$(pass $1)" http://127.0.0.1:{{web_port}}/login; }
+    loggedin() { [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$1" http://127.0.0.1:{{web_port}}/api/nodes)" = 200 ]; }
+    jar=$(mktemp); login group01 "$jar" >/dev/null && loggedin "$jar" || fail "group01 can't log in"
+    creds=$(cat "{{state}}/credentials"); g2=$(pass group02)
+    if echo no | just group=2 reset-credentials >/dev/null 2>&1; then fail "reset-credentials went ahead after no"; fi
+    [ "$(cat "{{state}}/credentials")" = "$creds" ] && ok "reset-credentials answered no changes nothing" || fail "reset-credentials after no"
+    inode=$(stat -c %i "{{state}}/credentials")
+    out=$(just group=2 yes=true reset-credentials)
+    [ "$(grep -v '^group02 ' "{{state}}/credentials")" = "$(grep -v '^group02 ' <<<"$creds")" ] && [ "$(pass group02)" != "$g2" ] \
+        && [ "$(grep -E '^(instructor|group)' <<<"$out")" = "group02 $(pass group02)" ] \
+        && [ "$(stat -c %i "{{state}}/credentials")" = "$inode" ] && [ "$(stat -c %a "{{state}}/credentials")" = 600 ] \
+        && ok "reset-credentials group=2 yes=true: a new password for group02 only, printed; the file rewritten in place, mode 600" \
+        || fail "reset group02: $out"
+    ! loggedin "$jar" && [ "$(login group02 "$jar")" = 303 ] \
+        && [ "$(curl -s -o /dev/null -w '%{http_code}' --data-urlencode username=group02 --data-urlencode "password=$g2" http://127.0.0.1:{{web_port}}/login)" = 401 ] \
+        && ok "after it, group01's session is logged out; group02 logs in with the new password, not the old one" || fail "logins after the reset"
+    just yes=true reset-credentials >/dev/null
+    [ "$(comm -12 <(sort "{{state}}/credentials" | grep -v '^#') <(sort <<<"$creds" | grep -v '^#'))" = "" ] \
+        && [ "$(awk '!/^#/ { print $1 }' "{{state}}/credentials" | tr '\n' ' ')" = "instructor group01 group02 " ] \
+        && [ "$(login instructor "$jar")" = 303 ] && ok "reset-credentials yes=true: new passwords for everyone, the instructor's works" \
+        || fail "reset all: $(cat "{{state}}/credentials")"
+    rm -f "$jar"
     echo "all init checks passed"
 
 # Run init with 2 groups, sign group01.lab., back up, tear down, init and restore; check it validates again.
@@ -1244,9 +1312,13 @@ test-backup: build
     fi
     mkdir -p "{{state}}/backups"
     old=$(ls "{{state}}/backups")
+    # Credentials kept from a lab (#73) wait outside state/ while this runs.
+    held=$(mktemp -d); [ ! -e "{{state}}/credentials" ] || mv "{{state}}/credentials" "$held/"
+    unhold() { [ ! -e "$held/credentials" ] || mv "$held/credentials" "{{state}}/"; rm -rf "$held"; }
     cleanup() {
-        just _teardown
+        just remove_credentials=true _teardown
         for f in $(ls "{{state}}/backups"); do echo "$old" | grep -qxF "$f" || rm -f "{{state}}/backups/$f"; done
+        unhold
     }
     trap cleanup EXIT
     ok() { echo "ok   $*"; }
@@ -1276,7 +1348,7 @@ test-backup: build
     [ "$(echo "$list" | grep -cE "^nodes/group01-0/[^/]+/Kgroup01\.lab\.\+013\+$tag\.(key|private|state)$")" = 3 ] \
         && ok "group01-0's KSK (Kgroup01.lab.+013+$tag .key, .private, .state) is in it" || fail "KSK files missing: $(echo "$list" | grep Kgroup01)"
 
-    just _teardown
+    just remove_credentials=true _teardown
     just groups=2 init >/dev/null
     validates && fail "a fresh environment validates group01.lab. before the restore"
     tmp=$(mktemp -d); printf 'DNSLAB_GROUPS=3\nDNSLAB_HOST={{host}}\n' > "$tmp/env"; tar -czf "$tmp/other.tar.gz" -C "$tmp" env
@@ -1298,7 +1370,7 @@ test-backup: build
     [ "$(ls "{{state}}/backups" | grep -cvxF "$old")" = 2 ] && ok "restore first backed up the state it replaced" || fail "backups: $(ls "{{state}}/backups")"
     echo "all backup checks passed"
 
-# Check destroy: no environment, answering no, destroy with backup, init again, skip_backup/yes/images; removes the images.
+# Check destroy: no environment, answering no, destroy with backup (keeping the credentials), init again, skip_backup/yes/images/remove_credentials; removes the images.
 test-destroy: build
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1309,22 +1381,27 @@ test-destroy: build
     mkdir -p "{{state}}/backups"
     old=$(ls "{{state}}/backups")
     new() { ls "{{state}}/backups" | grep -vxF "$old" || true; }
+    # Credentials kept from a lab (#73) wait outside state/ while this runs.
+    held=$(mktemp -d); [ ! -e "{{state}}/credentials" ] || mv "{{state}}/credentials" "$held/"
+    unhold() { [ ! -e "$held/credentials" ] || mv "$held/credentials" "{{state}}/"; rm -rf "$held"; }
     cleanup() {
-        just _teardown
+        just remove_credentials=true _teardown
         for f in $(new); do rm -f "{{state}}/backups/$f"; done
+        unhold
     }
     trap cleanup EXIT
     ok() { echo "ok   $*"; }
     fail() { echo "FAIL $*" >&2; exit 1; }
     gone() {
         [ -z "$(docker ps -aq --filter label=dnslab.role)" ] && ! docker network ls --format '{{{{.Name}}' | grep '^dns-lab' >/dev/null \
-            && [ "$(ls -A "{{state}}" | grep -vx branding)" = backups ]
+            && [ "$(ls -A "{{state}}" | grep -vx branding | tr '\n' ' ')" = "$1" ]
     }
 
     out=$(just destroy </dev/null) && echo "$out" | grep 'nothing to destroy' >/dev/null \
         && ok "with no environment, destroy exits 0: $out" || fail "destroy with no environment: $out"
 
     just groups=2 init >/dev/null
+    creds=$(cat "{{state}}/credentials")
     echo marker | docker exec -i group01-0 tee /etc/bind/dnslab-test-marker >/dev/null
     snapshot() {
         docker ps -a --filter label=dnslab.role --format '{{{{.ID}}' | sort | xargs docker inspect -f '{{{{.Name}} {{{{.State.StartedAt}}'
@@ -1340,7 +1417,9 @@ test-destroy: build
 
     out=$(echo yes | just destroy)
     echo "$out" | sed 's/^/     /'
-    gone && ok "after destroy: no lab containers or networks, only backups/ (and branding/) under state/" || fail "left behind: $(just _existing; ls -A "{{state}}")"
+    gone "backups credentials " && ok "after destroy: no lab containers or networks, only backups/, the credentials (and branding/) under state/" || fail "left behind: $(just _existing; ls -A "{{state}}")"
+    [[ $out == *"except backups/, branding/ and the credentials"* && $out == *"Kept {{state}}/credentials"* && $out == *"just reset-credentials"* ]] \
+        && ok "destroy says, before and after, that it keeps the credentials, and how to change them" || fail "no warning about the credentials: $out"
     [ "$(new | wc -l)" = 1 ] && tar -tzf "{{state}}/backups/$(new)" | grep -xF nodes/group01-0/etc-bind/dnslab-test-marker >/dev/null \
         && ok "destroy backed up first: $(new) has group01-0's files" || fail "no backup with the environment's files: $(new)"
     docker image inspect {{node_image}} {{master_image}} {{web_image}} {{caddy_image}} >/dev/null && ok "images kept" || fail "images removed"
@@ -1350,17 +1429,32 @@ test-destroy: build
         && docker exec group01-0 dig @{{master4}} lab. SOA | grep -E '^;; flags:.* ad[ ;]' >/dev/null \
         && [ "$(docker ps -q --filter label=dnslab.role | wc -l)" = 9 ] \
         && ok "init after destroy: a fresh environment, 9 containers running, lab. validates" || fail "init after destroy"
+    [ "$(cat "{{state}}/credentials")" = "$creds" ] && ok "init after destroy keeps the passwords handed out" || fail "credentials changed: $(cat "{{state}}/credentials")"
+    # A kept file meets a lab with more groups, then fewer (#73)
+    t=$(mktemp -d); cp -p "{{state}}/credentials" "$t/"; inode=$(stat -c %i "$t/credentials")
+    out=$(just groups=3 _credentials "$t")
+    more=$(cat "$t/credentials")
+    out2=$(just groups=1 _credentials "$t")
+    [[ $out == *"kept $t/credentials"*"new: group03" ]] && [ "$(grep -v '^group03 ' <<<"$more")" = "$creds" ] && grep -qE '^group03 [a-z0-9]{12}$' <<<"$more" \
+        && [[ $out2 == *"removed: group02 group03" ]] && [ "$(cat "$t/credentials")" = "$(grep -v '^group0[23] ' <<<"$creds")" ] \
+        && [ "$(stat -c %i "$t/credentials")" = "$inode" ] && [ "$(stat -c %a "$t/credentials")" = 600 ] \
+        && ok "kept credentials follow the group count: 3 groups adds group03, 1 removes group02 and group03; the rest unchanged, in place" \
+        || fail "group count: $out / $out2 / $(cat "$t/credentials")"
+    rm -rf "$t"
 
     n=$(new | wc -l)
-    just skip_backup=true yes=true images=true destroy </dev/null | sed 's/^/     /'
-    gone && [ "$(new | wc -l)" = "$n" ] && ok "destroy skip_backup=true yes=true: no prompt, no backup, all gone" || fail "skip_backup/yes"
+    out=$(just skip_backup=true yes=true images=true remove_credentials=true destroy </dev/null)
+    echo "$out" | sed 's/^/     /'
+    gone "backups " && [ "$(new | wc -l)" = "$n" ] && [[ $out == *"the credentials included"* && $out != *Kept* ]] \
+        && ok "destroy skip_backup=true yes=true remove_credentials=true: no prompt, no backup, all gone, the credentials too" || fail "skip_backup/yes/remove_credentials"
     ! docker image inspect {{node_image}} >/dev/null 2>&1 && ! docker image inspect {{master_image}} >/dev/null 2>&1 \
         && ! docker image inspect {{web_image}} >/dev/null 2>&1 && ! docker image inspect {{caddy_image}} >/dev/null 2>&1 \
         && ok "images=true removed the lab images" || fail "images left"
     echo "all destroy checks passed"
 
 # Print what of an environment exists on this host (containers, networks,
-# state files), one per line; nothing if none. State backups don't count.
+# state files), one per line; nothing if none. State backups and kept
+# credentials don't count.
 [private]
 _existing:
     #!/usr/bin/env bash
@@ -1369,12 +1463,14 @@ _existing:
     for n in {{network}} {{uplink}} {{front}}; do
         if docker network inspect "$n" >/dev/null 2>&1; then echo "network $n"; fi
     done
+    # The credentials outlive an environment (destroy keeps them, #73).
     for f in {{state_items}}; do
-        if [ -e "{{state}}/$f" ]; then echo "state {{state}}/$f"; fi
+        if [ "$f" != credentials ] && [ -e "{{state}}/$f" ]; then echo "state {{state}}/$f"; fi
     done
 
 # Remove every lab container, the networks and everything under state/
-# except backups/ and branding/. destroy wraps it with a confirmation and a backup.
+# except backups/, branding/ and, unless remove_credentials=true, the
+# credentials (#73). destroy wraps it with a confirmation and a backup.
 [private]
 _teardown:
     #!/usr/bin/env bash
@@ -1382,7 +1478,9 @@ _teardown:
     ids=$(docker ps -aq --filter label=dnslab.role)
     [ -z "$ids" ] || docker rm -f $ids >/dev/null
     docker network rm {{network}} {{uplink}} {{front}} >/dev/null 2>&1 || true
-    [ ! -d "{{state}}" ] || sudo find "{{state}}" -mindepth 1 -maxdepth 1 ! -name backups ! -name branding -exec rm -rf {} +
+    keep=(! -name backups ! -name branding)
+    [ "{{remove_credentials}}" = true ] || keep+=(! -name credentials)
+    [ ! -d "{{state}}" ] || sudo find "{{state}}" -mindepth 1 -maxdepth 1 "${keep[@]}" -exec rm -rf {} +
 
 # Remove the lab images (destroy images=true); init builds or pulls them again.
 [private]
@@ -1479,12 +1577,25 @@ _credentials root=state:
     umask 077
     mkdir -p "{{root}}/web"
     pw() { tr -dc 'abcdefghijkmnpqrstuvwxyz23456789' < /dev/urandom | head -c 12 || true; }
-    if [ ! -e "{{root}}/credentials" ]; then
+    f="{{root}}/credentials"
+    users="instructor $(seq -f 'group%02g' 1 {{groups}} | tr '\n' ' ')"
+    if [ ! -e "$f" ]; then
         { echo "# Lab web page logins: name password"
-          echo "instructor $(pw)"
-          for g in $(seq 1 {{groups}}); do printf 'group%02d %s\n' "$g" "$(pw)"; done
-        } > "{{root}}/credentials"
-        echo "generated {{root}}/credentials"
+          for u in $users; do echo "$u $(pw)"; done
+        } > "$f"
+        echo "generated $f"
+    else
+        # Kept from an earlier environment (#73): the same passwords, plus new
+        # groups' and minus those this lab doesn't have. Rewritten in place.
+        added=""; text="# Lab web page logins: name password"
+        for u in $users; do
+            line=$(awk -v u="$u" '$1 == u { print; exit }' "$f")
+            [ -n "$line" ] || { line="$u $(pw)"; added+=" $u"; }
+            text+=$'\n'"$line"
+        done
+        dropped=$(awk -v keep=" $users " '!/^#/ && NF && index(keep, " " $1 " ") == 0 { printf " %s", $1 }' "$f")
+        echo "$text" > "$f"
+        echo "kept $f: the passwords already handed out still work${added:+; new:$added}${dropped:+; removed:$dropped}"
     fi
     [ -e "{{root}}/web/session-secret" ] || head -c 32 /dev/urandom | base64 > "{{root}}/web/session-secret"
 
