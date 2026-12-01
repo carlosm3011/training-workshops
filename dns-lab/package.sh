@@ -22,5 +22,6 @@ git archive --format=tar --prefix="$name/" "$ref" dns-lab \
     $(git ls-tree --name-only "$ref" dns-dnssec-for-operators/ | grep '\.md$') | tar -x -C "$tmp"
 # The justfile reads the commit from here when there's no git (status, state/version).
 echo "$commit" > "$tmp/$name/dns-lab/COMMIT"
-tar -czf "$out/$name.tar.gz" -C "$tmp" "$name"
+# No extended attributes or AppleDouble files when packed on a Mac.
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$name.tar.gz" -C "$tmp" "$name"
 echo "$out/$name.tar.gz ($version, $commit; $(du -h "$out/$name.tar.gz" | cut -f1))"
