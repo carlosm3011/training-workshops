@@ -49,7 +49,7 @@ find /etc/bind /var/cache/bind /var/lib/bind -mindepth 1 -delete
 /usr/local/sbin/dnslab-seed >/dev/null
 if [ -n "$key" ]; then printf "%s\n" "$key" > /etc/bind/rndc.key; chown root:bind /etc/bind/rndc.key; chmod 640 /etc/bind/rndc.key; fi
 # The route and /etc/resolv.conf back to the master (a scenario may point a
-# node at its group's resolver, #80).
+# node at the resolver of its group, #80). No apostrophes: this is quoted.
 /usr/local/sbin/dnslab-net >/dev/null
 systemctl start named
 for _ in $(seq 40); do rndc status >/dev/null 2>&1 && exit 0; sleep 0.25; done
