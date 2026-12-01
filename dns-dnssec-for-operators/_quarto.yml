@@ -39,6 +39,7 @@ book:
     - 09-Lab-Transferencias-TSIG.qmd
     - 10-Lab-Firma-y-DS.qmd
     - 11-Lab-Hidden-Signer.qmd
+    - 12-Lab-Resolver.qmd
 format:
   pdf:
     toc: true

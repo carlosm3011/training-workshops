@@ -5,6 +5,8 @@
 #   /etc/bind/dnslab-webapp.key   TSIG key the web page uses to publish DS (#10)
 #   /etc/bind/named.conf.lab      ACL, resolver and authoritative views
 #   /var/lib/bind/db.lab          lab. zone delegating groupNN.lab. to each group
+#   /var/lib/bind/vencida/        vencida.lab., signed with signatures that
+#                                 expired long ago, its DS in lab. (#80)
 # Later boots leave all three alone: lab. is a dynamic zone, so named owns
 # it from then on, and published DS records must survive restarts.
 # Changing the number of groups means a new environment.
@@ -27,6 +29,27 @@ tsig-keygen -a hmac-sha256 dnslab-webapp > /etc/bind/dnslab-webapp.key
 chown root:bind /etc/bind/dnslab-webapp.key
 chmod 640 /etc/bind/dnslab-webapp.key
 
+# vencida.lab. (#80): a zone whose signatures expired in 2025, delegated
+# from lab. with a correct DS, so a validating resolver answers SERVFAIL for
+# it; the resolver scenarios use it, with no need for the Internet. Signed
+# once here and never re-signed (no dnssec-policy): one key signs every
+# RRset (-z), and -P skips the check that would refuse expired signatures.
+v=/var/lib/bind/vencida
+mkdir -p "$v"
+cat > "$v/db.vencida.lab" <<'EOF'
+; vencida.lab.: signed with signatures that expired in 2025, on purpose (#80).
+$TTL 60
+@               SOA     ns.lab. hostmaster.lab. 1 300 60 86400 60
+@               NS      ns.lab.
+www             A       192.0.2.80
+www             TXT     "firma vencida"
+EOF
+dnssec-keygen -q -K "$v" -a ECDSAP256SHA256 -f KSK vencida.lab >/dev/null
+dnssec-signzone -q -P -z -S -K "$v" -d "$v" -o vencida.lab -s 20250101000000 -e 20250201000000 \
+    -f "$v/db.vencida.lab.signed" "$v/db.vencida.lab" >/dev/null
+vencida_ds=$(dnssec-dsfromkey -2 "$v"/Kvencida.lab.*.key | awk '{ print $4, $5, $6, $7 }')
+chown -R bind:bind "$v"
+
 zone=/var/lib/bind/db.lab
 {
     cat <<'EOF'
@@ -39,6 +62,7 @@ $TTL 60
 ns              A       10.53.0.1
 ns              AAAA    fd53::1
 EOF
+    printf '\nvencida         NS      ns.lab.\nvencida         DS      %s\n' "$vencida_ds"
     for g in $(seq 1 "$DNSLAB_GROUPS"); do
         name=$(printf 'group%02d' "$g")
         printf '\n'
@@ -109,6 +133,12 @@ view "authoritative" {
 		update-policy {
 $grants
 		};
+	};
+
+	// Expired signatures on purpose (#80): never re-signed.
+	zone "vencida.lab" {
+		type primary;
+		file "$v/db.vencida.lab.signed";
 	};
 };
 EOF
