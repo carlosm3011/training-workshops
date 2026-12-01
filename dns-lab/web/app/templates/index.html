@@ -57,6 +57,24 @@
   </div>
   <p id="reset-status" role="status" hidden></p>
 </div>
+
+<div id="backups">
+  <h3>Copias de seguridad</h3>
+  <p class="hint">
+    Antes de cada vuelta al inicio o cambio de escenario se guarda una copia de seguridad del
+    laboratorio. Descarga la parte de {{ "un grupo" if user == "instructor" else "tu grupo" }}: los archivos de BIND
+    de {{ "sus" if user == "instructor" else "tus" }} tres nodos (configuración, zonas y claves) y <code>lab.txt</code>, con la
+    delegación y los DS de la zona en <code>lab.</code> en ese momento.
+  </p>
+  {% if groups | length > 1 %}
+  <select id="backups-group" aria-label="Grupo">
+    {% for g in groups %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input type="hidden" id="backups-group" value="{{ groups[0] }}">
+  {% endif %}
+  <ul id="backup-list"><li class="muted">Cargando…</li></ul>
+</div>
 </section>
 
 <section id="registrar" role="tabpanel" aria-labelledby="tab-registrador" data-groups="{{ groups | join(' ') }}" hidden>

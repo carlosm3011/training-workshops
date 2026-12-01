@@ -15,16 +15,20 @@ Configuration (environment, set by the justfile):
   DNSLAB_STATE           the lab's state/ directory (/run/dnslab/state): its
                          "scenario" file holds the active scenario's name
                          (missing means blank); the page writes it, and
-                         backs up the lab, when it switches scenarios (#57)
+                         backs up the lab, when it switches scenarios (#57);
+                         groups download their part of backups/ (#70)
 """
 
 import asyncio
+import io
 import ipaddress
 import json
 import os
 import re
 import secrets
 import subprocess
+import tarfile
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -39,7 +43,7 @@ import dns.rdatatype
 import docker
 from docker.errors import APIError, NotFound
 from fastapi import Body, FastAPI, Form, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -664,7 +668,9 @@ class Job:
              "state": self.state, "groups": mine,
              "done": [g for g in mine if g in self.done], "failed": [g for g in mine if g in self.failed],
              "error": self.error if instructor or self.kind == "reset" else "",
-             "seconds": int((self.finished or time.time()) - self.started)}
+             "seconds": int((self.finished or time.time()) - self.started),
+             # The backup's id: a group downloads only its own part of it (#70).
+             "backup_id": backup_id(self.backup) or ""}
         if instructor:
             d.update(backup=self.backup, log=self.log[-200:])
         return d
@@ -760,6 +766,109 @@ def api_reset(request: Request, group: str):
     user = require_user(request)
     check_group(user, group)
     return start_job("reset", active_scenario(), [group]).json(user)
+
+
+# --- Backups (#70) ------------------------------------------------------------
+#
+# The lab's backups (backup.sh) hold every group's nodes, the credentials and
+# lab.'s keys, so they never leave the host. A group downloads its own part
+# of any of them, cut when it's asked for: its three nodes' BIND files and
+# lab.txt, its records in lab. at the time. The instructor, any group's part.
+
+BACKUPS = STATE / "backups"
+BACKUP_RE = re.compile(r"^dns-lab-.+-(\d{8}-\d{6})\.tar\.gz$")
+LAB_TYPES = {"NS", "DS", "A", "AAAA"}  # a group's records in lab.: delegation, glue, DS
+
+
+def backup_id(name: str) -> str | None:
+    """A backup's id is its timestamp: dns-lab-HOST-YYYYMMDD-HHMMSS.tar.gz."""
+    m = BACKUP_RE.match(name)
+    return m.group(1) if m else None
+
+
+def backups() -> dict[str, Path]:
+    """id -> file, newest first."""
+    try:
+        files = [p for p in BACKUPS.iterdir() if p.is_file() and backup_id(p.name)]
+    except OSError:
+        return {}
+    return {backup_id(p.name): p for p in sorted(files, key=lambda p: backup_id(p.name), reverse=True)}
+
+
+def lab_records(full: tarfile.TarFile, group: str) -> str:
+    """lab.txt: the group's records in lab. as the backup has them. lab.'s
+    zone file and its journal (the Registrador's changes may be only there),
+    merged by named-compilezone."""
+    zone = zone_of(group).to_text()
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("db.lab", "db.lab.jnl"):
+            try:
+                data = full.extractfile(f"master/var-lib-bind/{name}")
+            except KeyError:
+                continue
+            if data:
+                Path(tmp, name).write_bytes(data.read())
+        if not Path(tmp, "db.lab").exists():
+            return "; No se pudo leer lab. de esta copia de seguridad: no tiene su archivo de zona.\n"
+        out = subprocess.run(["named-compilezone", "-j", "-i", "none", "-k", "ignore", "-s", "full",
+                              "-o", "lab.out", "lab.", "db.lab"], cwd=tmp, capture_output=True, text=True)
+        if out.returncode != 0:
+            return f"; No se pudo leer lab. de esta copia de seguridad: {(out.stdout + out.stderr).strip()}\n"
+        lines = Path(tmp, "lab.out").read_text(encoding="utf-8").splitlines()
+    mine, serial = [], ""
+    for line in lines:
+        f = line.split()
+        if len(f) < 5:
+            continue
+        if f[3] == "SOA" and f[0] == "lab.":
+            serial = f[6]
+        elif f[3] in LAB_TYPES and (f[0] == zone or f[0].endswith("." + zone)):
+            mine.append(line)
+    head = (f"; {zone} en lab. según esta copia de seguridad (serial de lab.: {serial}):\n"
+            "; la delegación (NS), el glue (A, AAAA) y los DS.\n")
+    return head + ("\n".join(mine) + "\n" if mine else "; Ninguno.\n")
+
+
+def group_slice(path: Path, group: str, root: str) -> bytes:
+    """The group's part of a backup, as a .tar.gz under ROOT/: groupNN-0..2/
+    (each node's etc-bind, var-lib-bind, var-cache-bind) and lab.txt."""
+    out = io.BytesIO()
+    with tarfile.open(path) as full, tarfile.open(fileobj=out, mode="w:gz") as part:
+        top = tarfile.TarInfo(root)
+        top.type, top.mode, top.mtime = tarfile.DIRTYPE, 0o755, int(time.time())
+        part.addfile(top)
+        prefix = re.compile(rf"^nodes/({group}-[0-2](/.*)?)$")
+        for m in full:
+            if not (m.isfile() or m.isdir()) or not (match := prefix.match(m.name.rstrip("/"))):
+                continue
+            data = full.extractfile(m) if m.isfile() else None
+            m.name = f"{root}/{match.group(1)}"
+            m.uname = m.gname = ""
+            part.addfile(m, data)
+        text = lab_records(full, group).encode()
+        info = tarfile.TarInfo(f"{root}/lab.txt")
+        info.size, info.mode, info.mtime = len(text), 0o644, top.mtime
+        part.addfile(info, io.BytesIO(text))
+    return out.getvalue()
+
+
+@app.get("/api/backups/{group}")
+def api_backups(request: Request, group: str):
+    check_group(require_user(request), group)
+    return {"backups": [{"id": i, "date": f"{i[:4]}-{i[4:6]}-{i[6:8]} {i[9:11]}:{i[11:13]}:{i[13:15]}"}
+                        for i in backups()]}
+
+
+@app.get("/api/backups/{group}/{backup}")
+def api_backup_download(request: Request, group: str, backup: str):
+    """Only ids from the list name a file, so no path reaches the disk."""
+    check_group(require_user(request), group)
+    path = backups().get(backup)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No existe esa copia de seguridad.")
+    name = f"{group}-{backup}"
+    return Response(group_slice(path, group, name), media_type="application/gzip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.tar.gz"'})
 
 
 # --- Terminals ---------------------------------------------------------------

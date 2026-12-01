@@ -1,7 +1,8 @@
 # The lab web page (see README.md). Runs with the host's Docker socket
 # mounted, so it can manage the lab's containers and run nsupdate in the
 # master with docker exec; it is not attached to the dns-lab network.
-# It also runs the scenario scripts (#57, #58), so it has the Docker CLI.
+# It also runs the scenario scripts (#57, #58), so it has the Docker CLI,
+# and reads lab.'s zone from backups (#70), so it has BIND's zone tools.
 
 # The lab guides (#32, #56), rendered from the book's chapters: the common
 # one and each scenario's. `just build` passes the book's directory and
@@ -20,7 +21,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 # The Docker CLI, for the scenario scripts; it talks to the host's socket.
-RUN apt-get update && apt-get install -y --no-install-recommends docker-cli \
+# named-compilezone (bind9-utils), for lab.txt in a group's backup download.
+RUN apt-get update && apt-get install -y --no-install-recommends docker-cli bind9-utils \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
