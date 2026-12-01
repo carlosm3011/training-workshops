@@ -219,3 +219,4 @@ button.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
 #backups select { font: inherit; }
 #backup-list { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
 #backup-list a { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#node-filter { font: inherit; width: min(22rem, 100%); padding: 0.3rem 0.5rem; margin-bottom: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
