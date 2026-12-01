@@ -1,11 +1,15 @@
 // Node list: polls /api/nodes every 2 s so state changes show up without
 // reloading, and sends Start/Stop/Restart to /api/nodes/<name>/<action>.
 // The same poll carries scenario switches and resets, for scenario.js.
+// The instructor's filter box (#48) narrows the rows by name as you type;
+// it applies to every refresh, so it survives the poll.
 
 const POLL_MS = 2000;
 const STATUS = { running: "en marcha", exited: "detenido", created: "creado", restarting: "reiniciando", paused: "pausado" };
 const busy = new Set(); // containers with an action in flight
 let busyGroups = new Set(); // groups being switched or reset (#57, #58)
+const filter = document.getElementById("node-filter"); // the instructor's only
+let lastNodes = [];
 
 function uptime(s) {
   if (s == null) return "";
@@ -31,8 +35,19 @@ function button(node, action, label) {
   return b;
 }
 
-function render(nodes) {
+function render(all) {
+  lastNodes = all;
   const tbody = document.querySelector("#nodes tbody");
+  const text = filter ? filter.value.trim().toLowerCase() : "";
+  const nodes = text ? all.filter((n) => n.name.toLowerCase().includes(text)) : all;
+  if (!nodes.length && all.length) {
+    const td = cell(`Ningún nodo tiene «${filter.value.trim()}» en el nombre.`, "muted");
+    td.colSpan = 6;
+    const tr = document.createElement("tr");
+    tr.append(td);
+    tbody.replaceChildren(tr);
+    return;
+  }
   tbody.replaceChildren(...nodes.map((node) => {
     const tr = document.createElement("tr");
     if (node.role === "master") tr.className = "master";
@@ -96,5 +111,6 @@ async function act(name, action) {
   }
 }
 
+if (filter) filter.addEventListener("input", () => render(lastNodes));
 refresh();
 setInterval(refresh, POLL_MS);

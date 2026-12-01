@@ -24,6 +24,9 @@
   <code>systemctl restart bind9</code> dentro del nodo. «Reiniciar» reinicia
   el contenedor completo; también sirve para recuperar un nodo roto.
 </p>
+{% if user == "instructor" %}
+<input type="search" id="node-filter" placeholder="Filtrar por nombre: group03, -0, master…" aria-label="Filtrar los nodos por nombre" autocomplete="off" spellcheck="false">
+{% endif %}
 <table id="nodes">
   <thead>
     <tr><th>Nodo</th><th>Estado</th><th>IPv4</th><th>IPv6</th><th>Activo hace</th><th></th></tr>

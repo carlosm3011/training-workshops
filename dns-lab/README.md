@@ -61,6 +61,7 @@ A lab created before #50 has no `branding/` mount: recreate the web container to
 ### During a course
 
 - **Back up at the end of each day**: `just backup`, then copy the tarball off the host (`scp`). It holds every group's keys and zones, and the passwords.
+- **Finding a node**: the instructor's node list has a filter box (#48): type `group03` for one group's nodes, `-0` for every group's first node, `master` for the master.
 - **A node that misbehaves**: **Reiniciar** in the page (or `docker restart groupNN-N`). Everything students configured survives a restart.
 - **A group that wants to start over**: the group can do it itself, with **Volver al inicio del escenario** under its node list (#58); the instructor can do it for any group there, or with `just group=3 scenario-reset`. Either puts group03 back at the start of the active scenario, after a backup: its three nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
 - **A group's DS or delegation**: the instructor login can change any group's DS, NS and glue in the page, which also clears the resolver's cache for that zone.

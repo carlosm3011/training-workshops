@@ -1023,6 +1023,9 @@ test-web: build
     api instructor GET / | grep -q 'id="tab-escenario"' && ! api group01 GET / | grep -q 'tab-escenario' \
         && api group01 GET / | grep -q 'id="reset-start"' \
         && ok "the instructor's page has the Escenario tab, a group's doesn't; both have Volver al inicio" || fail "scenario tab or reset button"
+    api instructor GET / | grep -q 'id="node-filter"' && ! api group01 GET / | grep -q 'node-filter' \
+        && curl -s "$url/static/app.js" | grep -q 'getElementById("node-filter")' \
+        && ok "the instructor's page has the node filter box (#48), a group's doesn't" || fail "node filter box"
     post group01 /api/scenario '{"scenario": "tsig", "confirm": "tsig"}' >/dev/null
     [ "$(cat "$tmp/status")" = 403 ] || fail "group01 switching the scenario got $(cat "$tmp/status")"
     msg=$(post instructor /api/scenario '{"scenario": "tsig", "confirm": "tisg"}' | detail)
