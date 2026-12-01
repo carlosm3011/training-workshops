@@ -99,7 +99,7 @@ Las dos respuestas son `NOERROR` y traen el flag `ad`. Pide a otro grupo que con
 # rndc managed-keys status
 ```
 
-Muestra el ancla de `.` (la raíz), con la KSK que usa hoy y su estado. Compara un nombre firmado con uno que no lo está, desde `groupNN-0`:
+Muestra el ancla de `.` (la raíz): cada KSK con su `keyid` y desde cuándo confía en ella (`trusted since`). Puede haber más de una: la raíz publica su KSK nueva mucho antes de empezar a usarla, justamente para que los resolvers la adopten con el RFC 5011 a tiempo. Compara un nombre firmado con uno que no lo está, desde `groupNN-0`:
 
 ```
 # dig @10.53.G.13 www.lacnic.net A
@@ -183,7 +183,7 @@ La primera da `status: SERVFAIL`: la cadena llega hasta la zona, pero las firmas
 # journalctl -u named --since "5 min ago" | grep vencida
 ```
 
-Es el mismo error del módulo 5, escenario 1, visto ahora desde el resolver: para los clientes, una zona con las firmas vencidas desaparece.
+Entre las líneas aparece `verify failed due to bad signature (keyid=…): RRSIG has expired` y, después, `broken trust chain`. Es el mismo error del módulo 5, escenario 1, visto ahora desde el resolver: para los clientes, una zona con las firmas vencidas desaparece.
 
 ### Un ancla de confianza negativa
 
@@ -194,7 +194,7 @@ Cuando el que rompe DNSSEC es otro (una zona que tus usuarios necesitan, con las
 # rndc nta -dump
 ```
 
-Desde `groupNN-0`, `dig @10.53.G.13 www.vencida.lab A` ahora da `NOERROR`, sin el flag `ad`: la respuesta llega, pero no está validada. Por omisión, la NTA dura una hora (`-lifetime` la cambia) y BIND la quita sola al vencer; mientras tanto, revisa cada tanto si la zona se arregló. Quítala ahora:
+`rndc nta` responde con la hora en que vence (`Negative trust anchor added: vencida.lab/_default, expires …`). Desde `groupNN-0`, `dig @10.53.G.13 www.vencida.lab A` ahora da `NOERROR`, sin el flag `ad`: la respuesta llega, pero no está validada. Por omisión, la NTA dura una hora (`-lifetime` la cambia) y BIND la quita sola al vencer; mientras tanto, revisa cada tanto si la zona se arregló. Quítala ahora:
 
 ```
 # rndc nta -remove vencida.lab
