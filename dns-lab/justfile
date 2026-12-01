@@ -945,7 +945,7 @@ test-web: build
         && grep -q 'href="/guide/lab"' "$tmp/guide" && [ "$(grep -c '<pre><code' "$tmp/guide")" -ge 10 ] \
         && grep -q '<code>10.53.1.10</code>' "$tmp/guide" && ! grep -qE 'groupNN|10\.53\.G\.|fd53::G:|group03' "$tmp/guide" \
         && ok "with tsig active, group01's Guía is chapter 09 with its own names, code blocks, and a link to the common chapter" || fail "tsig guide"
-    api group01 GET / | grep -q 'Escenario: <strong>Transferencias seguras con TSIG</strong>' \
+    api group01 GET / | grep -q 'Escenario: <strong class="scenario-title">Transferencias seguras con TSIG</strong>' \
         && ok "the main page shows the active scenario" || fail "main page scenario"
     api group01 GET '/guide?scenario=blank' | grep -q '09 - Laboratorio' \
         && ok "a group asking for another scenario's guide gets the active one" || fail "group picked a scenario"
