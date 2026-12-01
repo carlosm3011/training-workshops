@@ -51,10 +51,10 @@ Runs once **on each node** of a group, as root inside the container, from a node
 |---|---|
 | `GROUP` | `group03` |
 | `NN`, `G` | `03`, `3` (as in the guide: names use `NN`, addresses `G`) |
-| `NODE` | `0`, `1` or `2` (`groupNN-0` is the first node) |
+| `NODE` | `0`, `1`, `2` or `3` (`groupNN-0` is the first node; `3` is the group's resolver, so a scenario that doesn't use it leaves it alone) |
 | `ZONE` | `group03.lab` |
 | `IPV4`, `IPV6` | this node's addresses: `10.53.3.10`, `fd53::3:10` |
-| `NODE0_IPV4` … `NODE2_IPV6` | all three nodes' addresses |
+| `NODE0_IPV4` … `NODE3_IPV6` | all the group's nodes' addresses: `0`–`2` authoritative, `3` the resolver (#79) |
 | `MASTER4`, `MASTER6` | `10.53.0.1`, `fd53::1` |
 
 It may:
@@ -133,7 +133,7 @@ scenarios/apply.sh [--no-reset] SCENARIO group01 group02 …
 
 For each group, in parallel:
 
-1. **Reset** its three nodes, in the container: stop named, empty `/etc/bind`, `/var/cache/bind` and `/var/lib/bind`, put the image's stock files back (`dnslab-seed`) keeping the node's rndc key, start named. A stopped node is started first. `--no-reset` skips this, for nodes `init` has just created.
+1. **Reset** its four nodes (the resolver, `-3`, included), in the container: stop named, empty `/etc/bind`, `/var/cache/bind` and `/var/lib/bind`, put the image's stock files back (`dnslab-seed`) keeping the node's rndc key, start named. A stopped node is started first. `--no-reset` skips this, for nodes `init` has just created.
 2. Run `setup.sh` on nodes 0, 1 and 2, in that order (so a primary on node 0 exists before its secondaries).
 3. **Replace the group's records in `lab.`**: delete its NS and DS and every A/AAAA name below its zone (found by a transfer of `lab.` on the master's loopback, so leftovers go too), add `lab.sh`'s records or the default delegation, with `lab.`'s TTL (60 s), in one `nsupdate` with the web page's key. Then `rndc flushtree` the zone from the resolver.
 

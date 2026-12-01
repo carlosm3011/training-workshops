@@ -6,7 +6,7 @@ Como en el capítulo 08, `groupNN` es tu grupo con dos dígitos y `G` el mismo n
 
 ## Objetivo y punto de partida
 
-Al empezar, tus tres nodos están en blanco: BIND instalado y corriendo, sin zonas, y `lab.` delega tu zona a `ns0`, `ns1` y `ns2`. El recorrido tiene dos partes:
+Al empezar, tus tres nodos autoritativos están en blanco (`groupNN-3`, el resolver, no se usa en este escenario): BIND instalado y corriendo, sin zonas, y `lab.` delega tu zona a `ns0`, `ns1` y `ns2`. El recorrido tiene dos partes:
 
 1. **La zona firmada** (pasos 1 a 11): un primario y dos secundarios con TSIG y NOTIFY, la firma con KASP en el primario y el DS publicado en `lab.`. Son los mismos pasos de los capítulos 09 y 10, sin sus ejercicios; allí están explicados con más detalle.
 2. **El hidden signer** (pasos 1 a 5 de la parte 2): el primario sigue firmando, pero deja de ser público.

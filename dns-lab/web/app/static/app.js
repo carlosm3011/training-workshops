@@ -51,6 +51,7 @@ function render(all) {
   tbody.replaceChildren(...nodes.map((node) => {
     const tr = document.createElement("tr");
     if (node.role === "master") tr.className = "master";
+    else if (node.kind === "resolver") tr.className = "resolver";
     const name = cell("", "name");
     if (node.status === "running") {
       const a = document.createElement("a");

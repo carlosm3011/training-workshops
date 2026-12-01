@@ -1,6 +1,6 @@
 # Node image
 
-The container every student node runs: Ubuntu 24.04 with systemd as PID 1 and BIND 9.18 from apt, so `/etc/bind`, `systemctl … bind9`, `journalctl -u named`, `rndc` and the DNSSEC tools behave exactly as the course describes.
+The container every student node runs (the group's resolver, `groupNN-3`, included, until it gets an image of its own: the justfile's `resolver_image`, #79): Ubuntu 24.04 with systemd as PID 1 and BIND 9.18 from apt, so `/etc/bind`, `systemctl … bind9`, `journalctl -u named`, `rndc` and the DNSSEC tools behave exactly as the course describes.
 
 Build and check it from `dns-lab/`:
 

@@ -25,11 +25,11 @@ esac
 [ -f "$dir/$scenario/scenario.env" ] || { echo "no scenario '$scenario' (see: just scenarios)" >&2; exit 1; }
 [ -f "$dir/$scenario/$script" ] || { echo "scenario $scenario has no $script" >&2; exit 1; }
 [[ $grp =~ ^group[0-9][0-9]$ ]] || { echo "not a group name: $grp" >&2; exit 2; }
-for n in 0 1 2; do
+. "$here/lib.sh"
+for n in $NODES; do
     [ "$(docker inspect -f '{{.State.Running}}' "$grp-$n" 2>/dev/null)" = true ] || { echo "$grp-$n is not running" >&2; exit 1; }
 done
 
-. "$here/lib.sh"
 group_vars "$grp"
 set -- "${args[@]+"${args[@]}"}"
 . "$dir/$scenario/$script"

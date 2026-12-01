@@ -9,7 +9,7 @@
 set dotenv-load
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Number of student groups; each gets three nodes, groupNN-0..2.
+# Number of student groups; each gets four nodes, groupNN-0..3 (node_ids).
 groups := env("DNSLAB_GROUPS", "6")
 # Public name of the lab host: the web page's URL and certificate.
 host := env("DNSLAB_HOST", "kobe.labs.lacnic.net")
@@ -44,6 +44,13 @@ master4 := "10.53.0.1"
 master6 := "fd53::1"
 
 node_image := "dnslab-node"
+# A group's nodes (#79): 0-2 serve its zone (ns0-2 in lab.), 3 is its
+# recursive resolver, labelled dnslab.kind=resolver. Same list as NODES in
+# scenarios/lib.sh. The resolver runs resolver_image, BIND like the others
+# for now, so another resolver (Unbound, #27) can replace it alone.
+node_ids := "0 1 2 3"
+resolver_node := "3"
+resolver_image := node_image
 master_image := "dnslab-master"
 master_name := "dnslab-master"
 web_image := "dnslab-web"
@@ -108,7 +115,7 @@ init: _check
     printf 'DNSLAB_GROUPS=%s\nDNSLAB_HOST=%s\n' {{groups}} {{host}} > "{{state}}/env"
     echo "{{version}} {{commit}}" > "{{state}}/version"
     just groups={{groups}} _master
-    for g in $(seq 1 {{groups}}); do for n in 0 1 2; do just _node "{{state}}" $g $n; done; done
+    for g in $(seq 1 {{groups}}); do for n in {{node_ids}}; do just _node "{{state}}" $g $n; done; done
     for c in $(just groups={{groups}} _nodes); do just _wait "$c"; done
     echo "every node's named is up"
     scenarios/apply.sh --no-reset {{scenario}} $(seq -f 'group%02g' 1 {{groups}}) >/dev/null
@@ -407,7 +414,7 @@ test-provision: build
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{state}}/test"
-    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    nodes=($(just groups=2 _nodes))
     if docker network inspect {{network}} >/dev/null 2>&1 || docker container inspect {{master_name}} >/dev/null 2>&1; then
         echo "A {{network}} environment already exists on this host; test-provision needs it absent." >&2; exit 1
     fi
@@ -421,7 +428,7 @@ test-provision: build
     cleanup; mkdir -p "$tmp"
     just _network
     just groups=2 _master "$root"
-    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for g in 1 2; do for n in {{node_ids}}; do just _node "$root" $g $n; done; done
     for c in "${nodes[@]}"; do just _wait "$c"; done
     ok() { echo "ok   $*"; }
     fail() { echo "FAIL $*" >&2; exit 1; }
@@ -464,6 +471,7 @@ test-provision: build
     # What students leave behind: config, files, keys, a DS and an extra server in lab.
     docker exec group01-0 sh -c 'echo "zone \"junk.example\" { type primary; file \"/etc/bind/db.empty\"; };" >> /etc/bind/named.conf.local; touch /var/lib/bind/junk; mkdir -p /etc/bind/keys; touch /etc/bind/keys/Kjunk; rndc reconfig'
     docker exec group01-0 dig +norec @127.0.0.1 junk.example SOA | grep -q 'status: NOERROR' || fail "junk zone not loaded"
+    docker exec group01-3 sh -c 'echo "zone \"junk.example\" { type primary; file \"/etc/bind/db.empty\"; };" >> /etc/bind/named.conf.local; touch /var/cache/bind/junk'
     docker exec group02-0 touch /var/lib/bind/keepme
     printf 'server 127.0.0.1\nzone lab.\nupdate add group01.lab. 60 IN DS 12345 13 2 %s\nupdate add group01.lab. 60 IN NS ns9.group01.lab.\nupdate add ns9.group01.lab. 60 IN A 10.53.1.99\nsend\n' \
         "$(printf 'ab%.0s' $(seq 32))" | docker exec -i {{master_name}} nsupdate -k /etc/bind/dnslab-webapp.key
@@ -484,7 +492,8 @@ test-provision: build
     ok "fixture: group01's three nodes serve its zone (primary on -0, secondaries on -1/-2); apply took $ms ms"
     ! docker exec group01-0 grep -q junk /etc/bind/named.conf.local && ! docker exec group01-0 test -e /var/lib/bind/junk \
         && ! docker exec group01-0 test -e /etc/bind/keys && ! docker exec group01-0 rndc zonestatus junk.example >/dev/null 2>&1 \
-        && ok "the reset cleared group01-0: its zone config, files and keys are gone" || fail "leftovers on group01-0"
+        && ! docker exec group01-3 grep -q junk /etc/bind/named.conf.local && ! docker exec group01-3 test -e /var/cache/bind/junk \
+        && ok "the reset cleared group01-0 (its zone config, files and keys) and the resolver, group01-3" || fail "leftovers on group01-0 or group01-3"
     [ "$(docker exec group01-0 sha256sum /etc/bind/rndc.key)" = "$key_before" ] && docker exec group01-0 rndc status >/dev/null \
         && ok "the node keeps its rndc key, and rndc works" || fail "rndc key changed"
     [ "$(referral group01)" = "ns1.group01.lab. ns2.group01.lab. | ns1.group01.lab.=10.53.1.11 ns2.group01.lab.=10.53.1.12" ] \
@@ -537,7 +546,7 @@ test-scenarios: build
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{state}}/test"
-    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    nodes=($(just groups=2 _nodes))
     if docker network inspect {{network}} >/dev/null 2>&1 || docker container inspect {{master_name}} >/dev/null 2>&1; then
         echo "A {{network}} environment already exists on this host; test-scenarios needs it absent." >&2; exit 1
     fi
@@ -562,7 +571,7 @@ test-scenarios: build
     cleanup; mkdir -p "$tmp"
     just _network
     just groups=2 _master "$root"
-    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for g in 1 2; do for n in {{node_ids}}; do just _node "$root" $g $n; done; done
     for c in "${nodes[@]}"; do just _wait "$c"; done
 
     # The real catalog, plus selftest: a scenario whose end differs from its
@@ -619,7 +628,7 @@ test-net: build
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{state}}/test"
-    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    nodes=($(just groups=2 _nodes))
     if docker network inspect {{network}} >/dev/null 2>&1; then
         echo "A {{network}} environment already exists on this host; test-net needs it absent." >&2; exit 1
     fi
@@ -632,17 +641,23 @@ test-net: build
     cleanup
     just _network
     just _master "$root"
-    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for g in 1 2; do for n in {{node_ids}}; do just _node "$root" $g $n; done; done
     for c in {{master_name}} "${nodes[@]}"; do just _wait "$c"; done
     x() { docker exec "$@"; }
     ok() { echo "ok   $*"; }
     fail() { echo "FAIL $*" >&2; exit 1; }
-    for g in 1 2; do for n in 0 1 2; do
+    for g in 1 2; do for n in {{node_ids}}; do
         c=$(printf 'group%02d-%d' $g $n); a4="10.53.$g.$((10 + n))"; a6="fd53::$g:$((10 + n))"
         x "$c" ip -br addr show eth0 | grep -w "$a4/16" | grep -qw "$a6/64" \
             || fail "$c doesn't have $a4 and $a6"
     done; done
     ok "every node has its 10.53.G.(10+N) and fd53::G:(10+N) address"
+    kinds=$(for n in {{node_ids}}; do docker inspect -f '{{{{index .Config.Labels "dnslab.kind"}}' group01-$n; done | tr '\n' ' ')
+    [ "$kinds" = "authoritative authoritative authoritative resolver " ] \
+        && ok "group01-0..2 are labelled authoritative, group01-3 resolver (#79)" || fail "dnslab.kind labels: $kinds"
+    x group01-3 dig +norec +time=3 +tries=2 @198.41.0.4 . NS | grep -q 'status: NOERROR' \
+        && ok "the resolver node reaches a root server (a.root-servers.net) over IPv4, as a resolver iterating from the root needs" \
+        || fail "group01-3 can't query a root server"
     x group01-0 ping -c1 -W2 {{master4}} >/dev/null && x group01-0 ping -c1 -W2 {{master6}} >/dev/null \
         && ok "node pings the master over IPv4 and IPv6" || fail "node can't ping the master"
     x group01-0 ping -c1 -W2 10.53.2.12 >/dev/null && x group01-0 ping -c1 -W2 fd53::2:12 >/dev/null \
@@ -674,7 +689,7 @@ test-master: build
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{state}}/test"
-    nodes=(group01-0 group01-1 group01-2)
+    nodes=($(just groups=1 _nodes))
     if docker network inspect {{network}} >/dev/null 2>&1; then
         echo "A {{network}} environment already exists on this host; test-master needs it absent." >&2; exit 1
     fi
@@ -687,7 +702,7 @@ test-master: build
     cleanup
     just _network
     just groups=2 _master "$root"
-    for n in 0 1 2; do just _node "$root" 1 $n; done
+    for n in {{node_ids}}; do just _node "$root" 1 $n; done
     for c in "${nodes[@]}"; do just _wait "$c"; done
     x() { docker exec "$@"; }
     m() { docker exec -i {{master_name}} "$@"; }
@@ -774,7 +789,7 @@ test-web: build
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{state}}/test"
-    nodes=(group01-0 group01-1 group01-2 group02-0 group02-1 group02-2)
+    nodes=($(just groups=2 _nodes))
     if docker network inspect {{network}} >/dev/null 2>&1 || docker container inspect {{web_name}} >/dev/null 2>&1; then
         echo "A {{network}} environment or {{web_name}} already exists on this host; test-web needs them absent." >&2; exit 1
     fi
@@ -788,7 +803,7 @@ test-web: build
     cleanup; mkdir -p "$tmp"
     just _network
     just groups=2 _master "$root"
-    for g in 1 2; do for n in 0 1 2; do just _node "$root" $g $n; done; done
+    for g in 1 2; do for n in {{node_ids}}; do just _node "$root" $g $n; done; done
     for c in "${nodes[@]}"; do just _wait "$c"; done
     just groups=2 _credentials "$root"
     just _web "$root"
@@ -830,8 +845,10 @@ test-web: build
     [ "$(login group01 wrong-password)" = 401 ] && [ "$(login nobody "$(pass group01)")" = 401 ] \
         && ok "wrong password or unknown user rejected" || fail "bad login accepted"
     [ "$(login group01 "$(pass group01)")" = 303 ] && ok "group01 logs in" || fail "group01 can't log in"
-    [ "$(api group01 GET /api/nodes | names)" = "group01-0 group01-1 group01-2" ] \
-        && ok "group01 sees exactly group01-0/1/2" || fail "group01 sees: $(api group01 GET /api/nodes | names)"
+    [ "$(api group01 GET /api/nodes | names)" = "group01-0 group01-1 group01-2 group01-3" ] \
+        && ok "group01 sees exactly group01-0/1/2/3" || fail "group01 sees: $(api group01 GET /api/nodes | names)"
+    api group01 GET /api/nodes | python3 -c 'import json, sys; print(" ".join(n["kind"] for n in json.load(sys.stdin)["nodes"]))' | grep -qx "authoritative authoritative authoritative resolver" \
+        && ok "the node list marks group01-3 as the resolver (#79)" || fail "kinds: $(cat "$tmp/body")"
     login instructor "$(pass instructor)" >/dev/null
     [ "$(api instructor GET /api/nodes | names)" = "{{master_name}} ${nodes[*]}" ] \
         && ok "instructor sees the master and every node" || fail "instructor sees: $(api instructor GET /api/nodes | names)"
@@ -1130,15 +1147,15 @@ test-web: build
     mkdir "$tmp/slice.d" && tar -xzf "$tmp/slice.tar.gz" -C "$tmp/slice.d" --no-same-owner
     lab="$tmp/slice.d/group01-$id/lab.txt"
     grep -qi "filename=\"group01-$id.tar.gz\"" "$tmp/headers" \
-        && [ "$(cat "$tmp/slice")" = "$(printf 'group01-%s/\ngroup01-%s/group01-0\ngroup01-%s/group01-1\ngroup01-%s/group01-2\ngroup01-%s/lab.txt\n' $id $id $id $id $id | sort -u)" ] \
+        && [ "$(cat "$tmp/slice")" = "$(printf 'group01-%s/\ngroup01-%s/group01-0\ngroup01-%s/group01-1\ngroup01-%s/group01-2\ngroup01-%s/group01-3\ngroup01-%s/lab.txt\n' $id $id $id $id $id $id | sort -u)" ] \
         && [ -f "$tmp/slice.d/group01-$id/group01-0/etc-bind/named.conf.local" ] \
         && grep -qE '^group01\.lab\.\s.*\sNS\s+ns3\.group01\.lab\.$' "$lab" && grep -qE '^ns3\.group01\.lab\.\s.*\sA\s+10\.53\.1\.13$' "$lab" \
         && ! grep -qE '^[^;].*\sNS\s+ns0\.group01\.lab\.$' "$lab" && ! grep -qE 'group02|RRSIG|NSEC' "$lab" \
-        && ok "group01 downloads its part of its reset's backup ($id): only its three nodes and lab.txt, which has the delegation just set (ns1, ns3 with glue), nothing of group02" \
+        && ok "group01 downloads its part of its reset's backup ($id): only its four nodes and lab.txt, which has the delegation just set (ns1, ns3 with glue), nothing of group02" \
         || fail "the slice: $(cat "$tmp/slice") / $(cat "$lab" 2>/dev/null)"
     [ "$(referral group01.lab.)" = "$initial" ] || fail "the reset didn't bring back group01's default delegation"
     curl -s -o "$tmp/slice2.tar.gz" -b "$tmp/instructor" "$url/api/backups/group02/$id"
-    [ "$(tar -tzf "$tmp/slice2.tar.gz" | cut -d/ -f2 | grep . | sort -u | tr '\n' ' ')" = "group02-0 group02-1 group02-2 lab.txt " ] \
+    [ "$(tar -tzf "$tmp/slice2.tar.gz" | cut -d/ -f2 | grep . | sort -u | tr '\n' ' ')" = "group02-0 group02-1 group02-2 group02-3 lab.txt " ] \
         && ok "the instructor downloads group02's part of the same backup" || fail "instructor download: $(tar -tzf "$tmp/slice2.tar.gz" | head)"
 
     curl -s -o /dev/null -b "$tmp/group01" -c "$tmp/group01" -X POST "$url/logout"
@@ -1238,7 +1255,7 @@ test-init: build
     x() { docker exec group01-0 "$@"; }
     just groups=2 init
 
-    want="dnslab-caddy dnslab-master dnslab-web group01-0 group01-1 group01-2 group02-0 group02-1 group02-2"
+    want="dnslab-caddy dnslab-master dnslab-web $(just groups=2 _nodes | tr '\n' ' ' | sed 's/ $//')"
     have=$(docker ps --format '{{{{.Names}}' | grep -E '^(dnslab-|group)' | sort | tr '\n' ' ' | sed 's/ $//')
     [ "$have" = "$want" ] && ok "init with groups=2 runs exactly: $have" || fail "running: $have"
     for g in group01 group02; do
@@ -1364,14 +1381,14 @@ test-backup: build
     out=$(just backup)
     file=$(echo "$out" | sed -n 's/^saved \(.*\) (.*/\1/p')
     [[ "$file" =~ ^{{state}}/backups/dns-lab-{{host}}-[0-9]{8}-[0-9]{6}\.tar\.gz$ ]] && [ "$(stat -c %a "$file")" = 600 ] \
-        && echo "$out" | grep -E '\([0-9.]+[KM]; 6 nodes, master, credentials\)$' >/dev/null \
+        && echo "$out" | grep -E '\([0-9.]+[KM]; 8 nodes, master, credentials\)$' >/dev/null \
         && ok "just backup, with group02-1 stopped: $(basename "$file"), mode 600, size printed" || fail "backup: $out"
     list=$(tar -tzf "$file")
     for c in $(just groups=2 _nodes); do for d in etc-bind var-cache-bind var-lib-bind; do
         echo "$list" | grep -xF "nodes/$c/$d/" >/dev/null || fail "no nodes/$c/$d/ in the backup"
     done; done
     for f in credentials env master/etc-bind/named.conf.lab shared/lab-anchor.conf; do echo "$list" | grep -xF "$f" >/dev/null || fail "no $f in the backup"; done
-    ok "the backup has etc-bind, var-cache-bind and var-lib-bind for all 6 nodes, master/, shared/ and credentials"
+    ok "the backup has etc-bind, var-cache-bind and var-lib-bind for all 8 nodes, master/, shared/ and credentials"
     tag=$(printf '%05d' "$(echo "$ds" | awk '{ print $4 }')")
     [ "$(echo "$list" | grep -cE "^nodes/group01-0/[^/]+/Kgroup01\.lab\.\+013\+$tag\.(key|private|state)$")" = 3 ] \
         && ok "group01-0's KSK (Kgroup01.lab.+013+$tag .key, .private, .state) is in it" || fail "KSK files missing: $(echo "$list" | grep Kgroup01)"
@@ -1394,7 +1411,7 @@ test-backup: build
     done
     ok "group01-1 and -2 serve it as secondaries again"
     validates && ok "lab. still has the DS and the resolver validates www.group01.lab." || fail "group01.lab. doesn't validate after the restore"
-    [ "$(docker ps --filter label=dnslab.role -q | wc -l)" = 9 ] && ok "every container is running, group02-1 included" || fail "not all running: $(just status)"
+    [ "$(docker ps --filter label=dnslab.role -q | wc -l)" = 11 ] && ok "every container is running, group02-1 included" || fail "not all running: $(just status)"
     [ "$(ls "{{state}}/backups" | grep -cvxF "$old")" = 2 ] && ok "restore first backed up the state it replaced" || fail "backups: $(ls "{{state}}/backups")"
     echo "all backup checks passed"
 
@@ -1455,8 +1472,8 @@ test-destroy: build
     just groups=2 init >/dev/null
     ! docker exec group01-0 test -e /etc/bind/dnslab-test-marker \
         && docker exec group01-0 dig @{{master4}} lab. SOA | grep -E '^;; flags:.* ad[ ;]' >/dev/null \
-        && [ "$(docker ps -q --filter label=dnslab.role | wc -l)" = 9 ] \
-        && ok "init after destroy: a fresh environment, 9 containers running, lab. validates" || fail "init after destroy"
+        && [ "$(docker ps -q --filter label=dnslab.role | wc -l)" = 11 ] \
+        && ok "init after destroy: a fresh environment, 11 containers running, lab. validates" || fail "init after destroy"
     [ "$(cat "{{state}}/credentials")" = "$creds" ] && ok "init after destroy keeps the passwords handed out" || fail "credentials changed: $(cat "{{state}}/credentials")"
     # A kept file meets a lab with more groups, then fewer (#73)
     t=$(mktemp -d); cp -p "{{state}}/credentials" "$t/"; inode=$(stat -c %i "$t/credentials")
@@ -1577,7 +1594,8 @@ _wait_resolver:
             "loaded active "*|"loaded failed "*|not-found*) exit 0 ;; esac; sleep 1; done; \
         echo "{{master_name}}: dnslab-warm-cache still running after 3 min" >&2
 
-# Create and start node groupGG-N with its fixed addresses.
+# Create and start node groupGG-N with its fixed addresses; node resolver_node
+# is the group's resolver (its image and dnslab.kind label).
 [private]
 _node root g n:
     #!/usr/bin/env bash
@@ -1585,14 +1603,15 @@ _node root g n:
     name=$(printf 'group%02d-%d' {{g}} {{n}})
     a4="10.53.$((10#{{g}})).$((10 + {{n}}))"; a6="fd53::$((10#{{g}})):$((10 + {{n}}))"
     dir="{{root}}/nodes/$name"
+    if [ "{{n}}" = {{resolver_node}} ]; then kind=resolver image={{resolver_image}}; else kind=authoritative image={{node_image}}; fi
     mkdir -p "$dir"/{etc-bind,var-cache-bind,var-lib-bind}
     docker run -d --name "$name" --hostname "$name" {{node_run_flags}} \
         --network {{network}} --ip "$a4" --ip6 "$a6" \
         -e DNSLAB_GW4={{master4}} -e DNSLAB_RESOLVER={{master4}} \
         -v "$dir/etc-bind:/etc/bind" -v "$dir/var-cache-bind:/var/cache/bind" \
         -v "$dir/var-lib-bind:/var/lib/bind" -v "{{root}}/shared:/etc/dnslab:ro" \
-        --label dnslab.role=node --label dnslab.group="${name%-*}" \
-        {{node_image}} >/dev/null
+        --label dnslab.role=node --label dnslab.group="${name%-*}" --label dnslab.kind="$kind" \
+        "$image" >/dev/null
     echo "started $name ($a4, $a6)"
 
 # Generate the web page's passwords (instructor + one per group) and its
@@ -1802,4 +1821,4 @@ _check:
 # Node container names, one per line.
 [private]
 _nodes:
-    @for g in $(seq 1 {{groups}}); do for n in 0 1 2; do printf 'group%02d-%d\n' $g $n; done; done
+    @for g in $(seq 1 {{groups}}); do for n in {{node_ids}}; do printf 'group%02d-%d\n' $g $n; done; done
