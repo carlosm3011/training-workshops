@@ -11,7 +11,7 @@ Courses:
 - `bgp-101-intro-for-operators/`: English, a book PDF and a lab guide PDF (two Quarto profiles), Containerlab topologies, no decks.
 
 Labs:
-- `dns-lab/`: a Docker lab environment for the DNS course, driven by a justfile and run on the lab host. It is not a course: it has no `Makefile`, so `make courses` and `COURSE=` don't see it. `dns-lab/GOAL.md` records its requirements and decisions; keep it current when a decision changes. Its work is tracked in GitHub milestones (M0-Initial-Lab, done; M1-Lab-Scenarios, lab scenarios under `dns-lab/scenarios/`; Backlog for ideas), and its issues are closed only with Carlos's OK. In PR descriptions and commit messages, refer to issues as "For #N", never "Closes/Fixes #N", which closes them on merge.
+- `dns-lab/`: a Docker lab environment for the DNS course, driven by a justfile and run on the lab host. It is not a course: it has no `Makefile`, so `make courses` and `COURSE=` don't see it. `dns-lab/GOAL.md` records its requirements and decisions; keep it current when a decision changes. Its work is tracked in GitHub milestones (M0-Initial-Lab and M1-Lab-Scenarios, done; Backlog for ideas; the book's own milestones are named B<n>, such as "B0 - Book version 0.7.0"), and its issues are closed only with Carlos's OK. In PR descriptions and commit messages, refer to issues as "For #N", never "Closes/Fixes #N", which closes them on merge. It's versioned apart from the courses: `dns-lab/VERSION`, released by `just release` as the tag `dns-lab/vX.Y.Z`; the release workflow publishes a release with notes only for a tag whose directory has no `_book/`.
 
 ## Commands
 
@@ -52,7 +52,7 @@ To add a course: copy an existing course's `Makefile`, `_quarto.yml` and `title-
 ## Versioning and release
 
 - A course's version lives only in its Makefile's `VERSION`. Bump it, `make book`, then `make release`; `make release` commits every change under that course directory, untracked files included (it runs `git add -A` there first; generated files are gitignored), and nothing outside it.
-- Tags are `<course>/vX.Y.Z`. The workflow fires on `*/v*`, takes the course from the tag, and attaches every PDF **already committed** under `<course>/_book/`, including subdirectories. CI does not build them, so rebuild and commit the PDFs before tagging.
+- Tags are `<course>/vX.Y.Z`. The workflow fires on `*/v*`, takes the directory from the tag, and attaches every PDF **already committed** under `<course>/_book/`, including subdirectories (a directory without `_book/`, like `dns-lab/`, gets a release with notes only). CI does not build them, so rebuild and commit the PDFs before tagging.
 
 ## Slide decks
 
