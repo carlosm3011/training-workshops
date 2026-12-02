@@ -181,6 +181,11 @@ restore file: _check
     file=$(cd "{{invocation_directory()}}" && realpath "{{file}}")
     [ -r "$file" ] || { echo "Can't read $file" >&2; exit 1; }
     from=$(tar -xzOf "$file" env 2>/dev/null) || { echo "$file isn't a dns-lab backup (no env in it)" >&2; exit 1; }
+    # Since v2.0.0 (#79) a group has four nodes; a v1.x backup has three, and
+    # its groups' resolvers would come back empty (#82).
+    entries=$(tar -tzf "$file")
+    grep -qx "nodes/group01-{{resolver_node}}/" <<<"$entries" \
+        || { echo "$file is from dns-lab v1.x (three nodes per group): restore it into a v1.x lab. Groups can still download their part of it from the page." >&2; exit 1; }
     want=$(echo "$from" | sed -n 's/^DNSLAB_GROUPS=//p'); want_host=$(echo "$from" | sed -n 's/^DNSLAB_HOST=//p')
     have=$(cat "{{state}}/env" 2>/dev/null || true)
     if [ "$have" != "$from" ]; then
