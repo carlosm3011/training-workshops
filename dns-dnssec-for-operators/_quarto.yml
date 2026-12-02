@@ -40,6 +40,7 @@ book:
     - 10-Lab-Firma-y-DS.qmd
     - 11-Lab-Hidden-Signer.qmd
     - 12-Lab-Resolver.qmd
+    - 13-Lab-Resolver-Hardened.qmd
 format:
   pdf:
     toc: true
