@@ -143,14 +143,17 @@ Ahí está el rechazo: `zone transfer 'localhost/AXFR/IN' denied`, con la direcc
 
 ## 4. Minimización de QNAME
 
-Cuando el resolver busca `uno.dos.www.groupNN.lab`, ¿qué le pregunta a cada servidor de la cadena? Sin minimización, a todos les pregunta el nombre completo: la raíz, `net.` o `lab.` se enteran de cada nombre que consultan tus usuarios, aunque solo necesitan decir a quién delegan. Con **minimización de QNAME** (RFC 9156), el resolver le pregunta a cada uno solo lo que le corresponde: al servidor de `lab.`, por los NS de `groupNN.lab.`.
+Cuando el resolver busca `uno.dos.www.groupNN.lab`, ¿qué le pregunta a cada servidor de la cadena? Sin minimización, a todos les pregunta el nombre completo: la raíz, `net.` o `lab.` se enteran de cada nombre que consultan tus usuarios, aunque solo necesitan decir a quién delegan. Con **minimización de QNAME** (RFC 9156), el resolver le pregunta a cada uno solo lo que le corresponde: al servidor de `lab.` le pide los NS de `groupNN.lab.`, la delegación, y nada más.
 
 BIND la trae encendida por omisión, en modo `relaxed`. Mírala funcionar. En `groupNN-3`, vacía la caché y captura lo que el resolver le manda al master (`10.53.0.1`, el servidor de `lab.`) mientras le preguntas por un nombre:
 
 ```
 # rndc flush
-# timeout 6 tcpdump -lni eth0 -c 10 'udp and dst host 10.53.0.1 and dst port 53' & sleep 1; dig +short @127.0.0.1 uno.dos.www.groupNN.lab TXT; wait
+# timeout 6 tcpdump -lni eth0 -c 10 'udp and dst host 10.53.0.1 and dst port 53' &
+# sleep 1; dig +short @127.0.0.1 uno.dos.www.groupNN.lab TXT; wait
 ```
+
+`tcpdump` queda escuchando en segundo plano (`&`) durante 6 segundos, y `wait` espera a que termine.
 
 El master recibe `NS? groupNN.lab.` y `DNSKEY? lab.`: nunca ve `uno.dos.www`. Ahora apágala para comparar. Agrega a `options`:
 
@@ -158,7 +161,7 @@ El master recibe `NS? groupNN.lab.` y `DNSKEY? lab.`: nunca ve `uno.dos.www`. Ah
 	qname-minimization off;
 ```
 
-Valida, recarga y repite el `rndc flush` y la captura: el master recibe `TXT? uno.dos.www.groupNN.lab.`, el nombre completo. Con un nombre de internet pasa lo mismo con la raíz y el TLD: con minimización, la raíz recibe `NS? net.`; sin ella, `A? www.lacnic.net.`.
+Valida, recarga y repite el `rndc flush` y la captura: el master recibe `TXT? uno.dos.www.groupNN.lab.`, el nombre completo. Con un nombre de internet pasa lo mismo con la raíz y el TLD: con minimización, la raíz recibe `NS? net.`; sin ella, `A? www.lacnic.net.` con el nombre completo.
 
 Vuelve a encenderla, cambiando esa línea por:
 
@@ -188,7 +191,9 @@ Un resolver atiende a muchos clientes con recursos finitos. Tres límites lo pro
 Los números son ejemplos para el laboratorio. En tu red, mira el tráfico real antes de fijarlos: un límite muy bajo corta a clientes legítimos. Valida y recarga. Prueba el límite de respuestas con 40 consultas iguales al mismo tiempo, desde `groupNN-0`:
 
 ```
-# for i in $(seq 40); do dig +ignore +tries=1 +time=2 @10.53.G.13 prueba.groupNN.lab TXT & done 2>&1 | grep -oE 'flags: [a-z ]+|timed out' | sort | uniq -c; wait
+# for i in $(seq 40); do
+    dig +ignore +tries=1 +time=2 @10.53.G.13 prueba.groupNN.lab TXT &
+  done 2>&1 | grep -oE 'flags: [a-z ]+|timed out' | sort | uniq -c; wait
 ```
 
 Una parte llega con `flags: qr rd ra ad`, y el resto termina en `timed out`: el resolver descartó esas respuestas. En `groupNN-3`, `rndc stats` escribe los contadores en `/var/cache/bind/named.stats`, y `grep "rate limit" /var/cache/bind/named.stats` muestra cuántas respuestas descartó. Fíjate que todo tu grupo comparte el mismo `/24`: el límite es por red, no por equipo.
