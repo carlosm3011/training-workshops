@@ -1,4 +1,4 @@
-# The steps of chapter 13 (13-Lab-Resolver-Endurecido.md), as a student does
+# The steps of chapter 13 (13-Lab-Resolver-Hardened.md), as a student does
 # them. Keep the two side by side: a change to one is a change to the other.
 
 # q FROM NAME TYPE [dig options]: NAME's TYPE through the resolver, from node FROM.
