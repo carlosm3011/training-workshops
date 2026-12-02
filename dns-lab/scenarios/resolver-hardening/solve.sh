@@ -27,7 +27,7 @@ servers() {
 
 # 0. The starting point: chapter 12's resolver, which tells what it is.
 retry 20 eval 'q 0 "www.$ZONE" A | has_ad'
-[ -n "$(q 0 version.bind TXT -c CH +short)" ]
+[ -n "$(node 0 dig +short "@$NODE3_IPV4" version.bind CH TXT)" ]
 
 # 1. What the resolver says about itself: nothing.
 add_options <<'OPC'
@@ -37,7 +37,7 @@ add_options <<'OPC'
 
 OPC
 for name in version.bind hostname.bind id.server; do
-    [ -z "$(q 0 "$name" TXT -c CH +short)" ] || { echo "$GROUP-3 still answers $name" >&2; exit 1; }
+    [ -z "$(node 0 dig +short "@$NODE3_IPV4" "$name" CH TXT)" ] || { echo "$GROUP-3 still answers $name" >&2; exit 1; }
 done
 
 # 2. A log of what it refuses, and the query log as a tool.

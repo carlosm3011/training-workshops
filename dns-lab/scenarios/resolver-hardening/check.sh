@@ -10,7 +10,7 @@ case $1 in
 start)
     set -- end
     . "$dir/resolver/check.sh"
-    check "$GROUP-3 still tells its version (version.bind)" eval '[ -n "$(node 0 dig +short -c CH "@$NODE3_IPV4" version.bind TXT)" ]'
+    check "$GROUP-3 still tells its version (version.bind)" eval '[ -n "$(node 0 dig +short "@$NODE3_IPV4" version.bind CH TXT)" ]'
     ;;
 end)
     set -- end
@@ -19,7 +19,7 @@ end)
     q() { local name=$1 type=$2; shift 2; node 0 dig +time=3 +tries=2 "$@" "@$NODE3_IPV4" "$name" "$type"; }
     status() { grep -oE 'status: [A-Z]+' | cut -d' ' -f2; }
     config() { node 3 named-checkconf -p | grep -qE "^[[:space:]]*$1"; }
-    hidden() { local n; for n in version.bind hostname.bind id.server; do [ -z "$(q "$n" TXT -c CH +short)" ] || return 1; done; }
+    hidden() { local n; for n in version.bind hostname.bind id.server; do [ -z "$(node 0 dig +short "@$NODE3_IPV4" "$n" CH TXT)" ] || return 1; done; }
     no_transfer() {
         grep -q 'Transfer failed' <<<"$(q localhost AXFR)" \
             && retry 5 node 3 grep -q "zone transfer 'localhost/AXFR/IN' denied" /var/log/named/seguridad.log
