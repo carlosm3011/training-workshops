@@ -717,6 +717,13 @@ test-master: build
     out=$(x group01-0 dig @{{master4}} lab. SOA +dnssec)
     echo "$out" | flags | grep -qw ad && echo "$out" | grep -q 'RRSIG.*SOA' \
         && ok "lab. SOA from the resolver is signed and validated (ad)" || fail "lab. SOA not validated: $(echo "$out" | flags)"
+    # vencida.lab. (#80): expired signatures, a correct DS in lab.
+    [ -n "$(x group01-0 dig +norec +short @{{master4}} vencida.lab. DS)" ] \
+        && x group01-0 dig @{{master4}} www.vencida.lab. A | grep -q 'status: SERVFAIL' \
+        && x group01-0 dig +cd @{{master4}} www.vencida.lab. A | grep -qE '^www\.vencida\.lab\..*192\.0\.2\.80' \
+        && x group01-0 dig +norec +dnssec @{{master4}} www.vencida.lab. A | grep -qE 'RRSIG.* 20250201000000 20250101000000 ' \
+        && ok "vencida.lab.: a DS in lab., signatures that expired in 2025, so the resolver answers SERVFAIL (data with +cd)" \
+        || fail "vencida.lab.: $(x group01-0 dig @{{master4}} www.vencida.lab. A | grep status)"
 
     # 2. delegation, authoritatively (RD=0 goes to the authoritative view)
     out=$(x group01-0 dig @{{master4}} group01.lab. NS +norec)

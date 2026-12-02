@@ -12,7 +12,7 @@
 #   1. reset its nodes (lib.sh's NODES: 0-2 and the resolver, 3): stop
 #      named, empty /etc/bind, /var/cache/bind and /var/lib/bind, put the
 #      image's stock files back (dnslab-seed), keeping the node's rndc key,
-#      and start named;
+#      restore its route and /etc/resolv.conf (dnslab-net), and start named;
 #   2. run the scenario's setup.sh on each node, in order 0, 1, 2, 3, then its
 #      setup-group.sh (if any) on the host, sourced like solve.sh (run.sh);
 #   3. replace the group's NS, glue and DS in lab. with the scenario's
@@ -48,6 +48,9 @@ find /etc/bind /var/cache/bind /var/lib/bind -mindepth 1 -delete
 # dnslab-seed only fills empty directories, so the key goes back after it.
 /usr/local/sbin/dnslab-seed >/dev/null
 if [ -n "$key" ]; then printf "%s\n" "$key" > /etc/bind/rndc.key; chown root:bind /etc/bind/rndc.key; chmod 640 /etc/bind/rndc.key; fi
+# The route and /etc/resolv.conf back to the master (a scenario may point a
+# node at the resolver of its group, #80). No apostrophes: this is quoted.
+/usr/local/sbin/dnslab-net >/dev/null
 systemctl start named
 for _ in $(seq 40); do rndc status >/dev/null 2>&1 && exit 0; sleep 0.25; done
 echo "named did not come back" >&2; exit 1

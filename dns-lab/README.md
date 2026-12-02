@@ -81,6 +81,7 @@ just scenarios                              # the catalog: name, title, chapter,
 just scenario=tsig groups=6 init            # a new lab, every group at tsig's start (default: blank)
 just scenario                               # the active scenario
 just scenario=signing scenario-apply        # switch: asks for the name, backs up, then puts every group at signing's start
+just scenario=resolver scenario-apply       # the same for chapter 12: each group builds a validating resolver on groupNN-3 (#80)
 just group=3 scenario-reset                 # back up, then put group03 back at the active scenario's start
 just group=3 scenario-check                 # has group03 reached the end of the guide? (phase=start: is it at the start?)
 just group=3 scenario-solve                 # bring group03 to the end, as the guide does (a demo, or to catch a group up)
