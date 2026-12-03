@@ -4,9 +4,9 @@ A containerized lab for the hands-on parts of [DNS y DNSSEC para Operadores](../
 
 **Students:** the lab guide is a chapter of the course book, [08-Guia-del-Laboratorio.md](../dns-dnssec-for-operators/08-Guia-del-Laboratorio.md) (Spanish): logging in, the certificate warning, each group's nodes and addresses, and modules 3, 4 and 6 done in the lab, with `delv-lab` to check the chain of trust. The lab's web page shows the same chapter (**Guía**), with each group's names and addresses filled in.
 
-[GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in GitHub milestones: [M0-Initial-Lab](https://github.com/carlosm3011/training-workshops/milestone/1) and [M1-Lab-Scenarios](https://github.com/carlosm3011/training-workshops/milestone/3), both done, and [Backlog](https://github.com/carlosm3011/training-workshops/milestone/2).
+[GOAL.md](GOAL.md) holds the requirements and every design decision. Work is tracked in GitHub milestones: [M0-Initial-Lab](https://github.com/carlosm3011/training-workshops/milestone/1) and [M1-Lab-Scenarios](https://github.com/carlosm3011/training-workshops/milestone/3) and M2-Resolver-Scenarios, done, and [Backlog](https://github.com/carlosm3011/training-workshops/milestone/2).
 
-> **Status:** v1.0.1, usable for courses: the lab, scenarios switched and reset from the page, backup downloads. Open: Let's Encrypt (#11). See [Versions and releases](#versions-and-releases).
+> **Status:** v2.0.0, usable for courses: the lab with a resolver per group, scenarios switched and reset from the page (up to `resolver-hardening`, chapter 13), backup downloads. Open: Let's Encrypt (#11). See [Versions and releases](#versions-and-releases).
 
 ## Instructor guide
 
@@ -63,7 +63,7 @@ A lab created before #50 has no `branding/` mount: recreate the web container to
 - **Back up at the end of each day**: `just backup`, then copy the tarball off the host (`scp`). It holds every group's keys and zones, and the passwords.
 - **Finding a node**: the instructor's node list has a filter box (#48): type `group03` for one group's nodes, `-0` for every group's first node, `master` for the master.
 - **A node that misbehaves**: **Reiniciar** in the page (or `docker restart groupNN-N`). Everything students configured survives a restart.
-- **A group that wants to start over**: the group can do it itself, with **Volver al inicio del escenario** under its node list (#58); the instructor can do it for any group there, or with `just group=3 scenario-reset`. Either puts group03 back at the start of the active scenario, after a backup: its three nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
+- **A group that wants to start over**: the group can do it itself, with **Volver al inicio del escenario** under its node list (#58); the instructor can do it for any group there, or with `just group=3 scenario-reset`. Either puts group03 back at the start of the active scenario, after a backup: its four nodes' BIND configuration, zones and keys, and its NS, glue and DS in `lab.` (see [Scenarios](#scenarios)). Nothing outside BIND's directories is reset (packages installed with `apt`, files elsewhere); for that, a node can be recreated by hand: stop it, move `state/nodes/groupNN-N/` aside, create the three empty directories, start it.
 - **A group's DS or delegation**: the instructor login can change any group's DS, NS and glue in the page, which also clears the resolver's cache for that zone.
 - **Common student problems**:
   - `systemctl` fails with `Too many open files`: the host's inotify limits are too low (see below). `init` fixes this on new labs.
@@ -233,7 +233,7 @@ KASP keys live in BIND's working directory, `var-cache-bind`, unless a student s
 
 ### Restoring
 
-`just restore state/backups/<file>.tar.gz` puts a backup back into an environment with the **same group count and host** (it compares `env`); otherwise it says which `init` to run first. It:
+`just restore state/backups/<file>.tar.gz` puts a backup back into an environment with the **same group count and host** (it compares `env`); otherwise it says which `init` to run first. It refuses a backup from v1.x, whose groups have three nodes (#82), before doing anything. It:
 1. runs `just backup`, so the state it replaces can be restored in turn;
 2. stops every lab container;
 3. replaces `state/`'s environment files with the tarball's (backups untouched);
@@ -251,13 +251,14 @@ The passwords, the certificate and `lab.`'s key are the backup's again, so stude
 
 ## Versions and releases
 
-The lab is versioned apart from the book: `VERSION` holds it (`v1.0.0`), and a release is the git tag `dns-lab/vX.Y.Z`, as a course's is `<course>/vX.Y.Z`.
+The lab is versioned apart from the book: `VERSION` holds it (`v2.0.0`), and a release is the git tag `dns-lab/vX.Y.Z`, as a course's is `<course>/vX.Y.Z`.
 
 - **Releasing:** bump `VERSION` in a PR, merge it, then on a clean, up-to-date `main` run `just release` (on your machine, not the lab host): it tags the commit `dns-lab/<VERSION>` and pushes the tag. CI (`.github/workflows/release.yml`) publishes a GitHub release with generated notes and the package `package.sh` makes from the tag.
 - **The package**, `dns-lab-vX.Y.Z.tar.gz`, runs the lab without cloning the repository. It holds `dns-lab/` (with a `COMMIT` file, for `just status`) and the book's chapters in `dns-dnssec-for-operators/`, at the same relative path, because the web image renders the guides from them and the scenario catalog checks them. On a lab host: download it from the release, `tar -xzf dns-lab-vX.Y.Z.tar.gz`, `cd dns-lab-vX.Y.Z/dns-lab`, write `.env` with `DNSLAB_HOST` and `DNSLAB_GROUPS` (or pass `host=` and `groups=`), then `just build` and `just init` as in [Before a course](#before-a-course). `just release` needs git, so it works only in a clone. To try a package before a release: `./package.sh OUT [REF]`.
 - **Numbering:** the major version changes when a lab can't carry over (a fresh `init` is needed, or `state/` or backups change incompatibly), the minor one for features, the patch for fixes.
-- **The book:** the lab's web image renders the guide chapters (08 on) from the commit it's built from, so a lab release pins its guides; the book's own releases (`dns-dnssec-for-operators/vX.Y.Z`, with the PDF) are separate. dns-lab v1.0.0's chapters go out in the book's v0.7.0.
-- **On a host:** `init` records the version and commit in `state/version`, and `just status` shows them, plus the checkout's if it has moved on since. To run a release, use its package, or in a clone check out its tag (`git checkout dns-lab/v1.0.1`) or `main`, then `just build` and a new environment.
+- **The book:** the lab's web image renders the guide chapters (08 on) from the commit it's built from, so a lab release pins its guides; the book's own releases (`dns-dnssec-for-operators/vX.Y.Z`, with the PDF) are separate. dns-lab v1.0.0's chapters (08–11) and v2.0.0's (12 and 13) go out in the book's v0.7.0.
+- **On a host:** `init` records the version and commit in `state/version`, and `just status` shows them, plus the checkout's if it has moved on since. To run a release, use its package, or in a clone check out its tag (`git checkout dns-lab/v2.0.0`) or `main`, then `just build` and a new environment.
+- **From v1.x to v2.0.0:** a group has four nodes since v2.0.0 (#79), so a v1.x environment doesn't carry over: `just backup`, `just yes=true destroy` (the credentials are kept), get v2.0.0, `just build`, `just groups=N init`, and hand out the new certificate's fingerprint (`just cert`). `just restore` refuses a v1.x backup; groups can still download their part of it from the page.
 
 ## Layout
 
