@@ -1,6 +1,6 @@
 # 04 - Firmando una zona con BIND y KASP
 
-Con el primario y el secundario de `example.com` del [módulo 3](03-Zonas-BIND.md) ya funcionando —pero sirviendo la zona en texto plano—, toca firmarla. Este módulo convierte ese mismo primario en un **inline-signer**: sigue siendo el mismo servidor, pero a partir de acá `named` gestiona las claves y produce automáticamente la versión firmada de la zona. El secundario no necesita ningún cambio — sigue transfiriendo por AXFR/IXFR exactamente como en el módulo 3, solo que ahora lo que transfiere ya viene firmado.
+Con el primario y los secundarios de `groupNN.lab.` del [módulo 3](03-Zonas-BIND.md) ya funcionando —pero sirviendo la zona en texto plano—, toca firmarla. Este módulo convierte ese mismo primario en un **inline-signer**: sigue siendo el mismo servidor, pero a partir de acá `named` gestiona las claves y produce automáticamente la versión firmada de la zona. Los secundarios no necesitan ningún cambio — siguen transfiriendo por AXFR/IXFR exactamente como en el módulo 3, solo que ahora lo que transfiere ya viene firmado.
 
 ## Repaso: KSK vs ZSK, y por qué el rollover
 
@@ -17,28 +17,30 @@ KASP (Key and Signing Policy) es el mecanismo con el que BIND automatiza todo el
 
 ## Migrar el primario a firmado inline
 
-Hasta el módulo 3, `/etc/bind/db.example.com` era el archivo que editas a mano y que `named` cargaba tal cual. Con **inline-signing**, ese archivo pasa a ser la **fuente sin firmar**: la sigues editando tú (agregar un registro, cambiar una IP), pero `named` ya no la sirve directamente. En su lugar, mantiene una copia interna firmada — separada, gestionada por él — y es esa copia la que efectivamente se responde en las consultas y se transfiere al secundario.
+Hasta el módulo 3, `/var/lib/bind/db.groupNN.lab` era el archivo que editas a mano y que `named` cargaba tal cual. Con **inline-signing**, ese archivo pasa a ser la **fuente sin firmar**: la sigues editando tú (agregar un registro, cambiar una IP), pero `named` ya no la sirve directamente. En su lugar, mantiene una copia interna firmada — separada, gestionada por él — y es esa copia la que efectivamente se responde en las consultas y se transfiere a los secundarios.
 
 ```mermaid
 graph LR
-    A["db.example.com
+    A["db.groupNN.lab
 (fuente sin firmar, la editas tú)"] -->|KASP firma internamente| B["copia firmada
 (gestionada por named)"]
-    B -->|AXFR/IXFR, sin cambios desde el módulo 3| C["Secundario"]
+    B -->|AXFR/IXFR, sin cambios desde el módulo 3| C["Secundarios"]
 ```
 
 Esta separación entre "fuente sin firmar" y "copia firmada" —hoy interna, dentro del mismo proceso `named`— es exactamente el concepto que el [módulo 6](06-Arquitectura-Hidden-Signer.md) lleva un paso más allá, separándolas en dos servidores físicos distintos.
 
-Antes de activar la política hace falta un directorio para las claves, con permisos correctos para el usuario `bind` (mismo tipo de detalle de permisos que vimos con AppArmor en el módulo 3 — si usas una ruta fuera de `/etc/bind` o `/var/cache/bind`, hay que actualizar el perfil):
+Por eso el archivo de zona está en `/var/lib/bind/` desde el módulo 3: `named` escribe la copia firmada (`db.groupNN.lab.signed`) y sus journals en el mismo directorio que la fuente, y en `/etc/bind` no puede (`permission denied`).
+
+Antes de activar la política hace falta un directorio para las claves, con permisos correctos para el usuario `bind` (mismo tipo de detalle de permisos que vimos con AppArmor en el módulo 3 — si usas una ruta fuera de `/etc/bind`, `/var/cache/bind` o `/var/lib/bind`, hay que actualizar el perfil):
 
 ```
-$ sudo mkdir -p /etc/bind/keys/example.com
-$ sudo chown bind:bind /etc/bind/keys/example.com
+$ sudo mkdir -p /etc/bind/keys/groupNN.lab
+$ sudo chown bind:bind /etc/bind/keys/groupNN.lab
 ```
 
 ## Configurando una dnssec-policy
 
-En `named.conf.options` (o un archivo separado incluido desde ahí), se declara la política:
+En `named.conf.options` (o un archivo separado incluido desde ahí), **fuera** del bloque `options { … };`, se declara la política:
 
 ```
 dnssec-policy "operadores" {
@@ -80,15 +82,15 @@ Algunas notas sobre esta política de ejemplo:
 Y en la zona, dentro de `named.conf.local`:
 
 ```
-zone "example.com" {
+zone "groupNN.lab" {
     type primary;
-    file "/etc/bind/db.example.com";
-    key-directory "/etc/bind/keys/example.com";
+    file "/var/lib/bind/db.groupNN.lab";
+    key-directory "/etc/bind/keys/groupNN.lab";
     dnssec-policy "operadores";
     inline-signing yes;
 
     allow-transfer { key transfer-key; };
-    also-notify { 192.0.2.2; };
+    also-notify { 10.53.G.11; 10.53.G.12; };
     notify yes;
 };
 ```
@@ -97,104 +99,145 @@ Todo lo demás (`allow-transfer`, `also-notify`, la ACL/TSIG) es exactamente lo 
 
 ## Firmado automático de zona
 
-Validar y recargar como siempre:
+Validar y aplicar la configuración nueva:
 
 ```
 $ named-checkconf
-$ sudo rndc reload example.com
-zone example.com/IN: reloaded
+$ sudo rndc reconfig
 ```
+
+Ojo con el comando: lo que cambió es la **configuración** de la zona (`named.conf.local`), no sus datos, así que hace falta `rndc reconfig` (o `rndc reload` sin nombre de zona). `rndc reload groupNN.lab` solo vuelve a leer el archivo de zona: responde `zone reload up-to-date`, la política no se aplica, y `rndc dnssec -status groupNN.lab` dice `Zone does not have dnssec-policy`.
 
 En el log, `named` va a mostrar que generó las claves y empezó a firmar:
 
 ```
-$ journalctl -u named --since "1 min ago"
-... zone example.com/IN: reconfiguring zone keys
-... zone example.com/IN: DNSKEY (Kexample.com.+013+41230) is now published
-... zone example.com/IN: DNSKEY (Kexample.com.+013+54915) is now published
-... zone example.com/IN: signing zone: done
+$ journalctl -u named --since "1 min ago" | grep groupNN
+... zone groupNN.lab/IN (signed): reconfiguring zone keys
+... keymgr: DNSKEY groupNN.lab/ECDSAP256SHA256/54915 (KSK) created for policy operadores
+... keymgr: DNSKEY groupNN.lab/ECDSAP256SHA256/41230 (ZSK) created for policy operadores
+... DNSKEY groupNN.lab/ECDSAP256SHA256/54915 (KSK) is now published
+... DNSKEY groupNN.lab/ECDSAP256SHA256/54915 (KSK) is now active
+... DNSKEY groupNN.lab/ECDSAP256SHA256/41230 (ZSK) is now published
+... DNSKEY groupNN.lab/ECDSAP256SHA256/41230 (ZSK) is now active
+... zone groupNN.lab/IN (signed): next key event: ...
 ```
 
-Las claves quedan en el directorio que declaramos:
+Las claves quedan en el directorio que declaramos, y la copia firmada junto a la fuente:
 
 ```
-$ ls /etc/bind/keys/example.com/
-Kexample.com.+013+41230.key   Kexample.com.+013+41230.private   (ZSK, key id 41230)
-Kexample.com.+013+54915.key   Kexample.com.+013+54915.private   (KSK, key id 54915)
+$ ls /etc/bind/keys/groupNN.lab/
+KgroupNN.lab.+013+41230.key  KgroupNN.lab.+013+41230.private  KgroupNN.lab.+013+41230.state
+KgroupNN.lab.+013+54915.key  KgroupNN.lab.+013+54915.private  KgroupNN.lab.+013+54915.state
+
+$ ls /var/lib/bind/
+db.groupNN.lab  db.groupNN.lab.jbk  db.groupNN.lab.signed  db.groupNN.lab.signed.jnl
 ```
 
-`+013+` en el nombre del archivo es justamente el algoritmo (13 = ECDSAP256SHA256) — el mismo número que veníamos rastreando desde el módulo 2. Los key id (41230, 54915) son arbitrarios, generados al crear cada clave — no se eligen a mano.
+`+013+` en el nombre del archivo es justamente el algoritmo (13 = ECDSAP256SHA256) — el mismo número que veníamos rastreando desde el módulo 2. Los key id (41230, 54915) son arbitrarios, generados al crear cada clave — no se eligen a mano, y los tuyos van a ser otros. Cada clave tiene tres archivos: la clave pública (`.key`), la privada (`.private`) y el estado de KASP (`.state`), del que se habla en el módulo 6.
 
-Para ver el estado de la firma en cualquier momento sin ir al log:
+Para ver el estado de las claves en cualquier momento sin ir al log:
 
 ```
-$ rndc signing -list example.com
-Signing with key 013+41230
-Signing with key 013+54915
+$ sudo rndc dnssec -status groupNN.lab
+dnssec-policy: operadores
+current time:  ...
+
+key: 54915 (ECDSAP256SHA256), KSK
+  published:      yes - since ...
+  key signing:    yes - since ...
+
+  No rollover scheduled
+  - goal:           omnipresent
+  - dnskey:         rumoured
+  - ds:             hidden
+  - key rrsig:      rumoured
+
+key: 41230 (ECDSAP256SHA256), ZSK
+  published:      yes - since ...
+  zone signing:   yes - since ...
+
+  Next rollover scheduled on ...
+  - goal:           omnipresent
+  - dnskey:         rumoured
+  - zone rrsig:     rumoured
 ```
+
+`rumoured` quiere decir que la clave recién se publicó y todavía puede no estar en todas las cachés; `ds: hidden`, que el DS todavía no está en el padre. Estos estados se ven en detalle en el módulo 7.
+
+(En documentación anterior a KASP vas a ver `rndc signing -list` para esto. Con `dnssec-policy`, BIND lo rechaza: `zone uses dnssec-policy, use rndc dnssec command instead`.)
 
 ## Verificación de la firma
 
-Con `dig`, ahora `example.com` responde con RRSIG y DNSKEY, igual que vimos con `isc.org` en el módulo 2 — y con el mismo patrón: la KSK (54915) firma el DNSKEY RRset, la ZSK (41230) firma todo lo demás:
+Con `dig`, ahora `groupNN.lab.` responde con RRSIG y DNSKEY, igual que vimos con `isc.org` en el módulo 2 — y con el mismo patrón: la KSK (54915) firma el DNSKEY RRset, la ZSK (41230) firma todo lo demás:
 
 ```
-$ dig @127.0.0.1 example.com DNSKEY +dnssec +multiline
-example.com. 3600 IN DNSKEY 256 3 13 ( ...base64... ) ; ZSK; key id = 41230
-example.com. 3600 IN DNSKEY 257 3 13 ( ...base64... ) ; KSK; key id = 54915
-example.com. 3600 IN RRSIG DNSKEY 13 2 3600 ( ...20260805... 54915 example.com. ... )
+$ dig @127.0.0.1 groupNN.lab DNSKEY +dnssec +multiline
+groupNN.lab.  3600 IN DNSKEY 256 3 13 (
+              ...base64...
+              ) ; ZSK; alg = ECDSAP256SHA256 ; key id = 41230
+groupNN.lab.  3600 IN DNSKEY 257 3 13 (
+              ...base64...
+              ) ; KSK; alg = ECDSAP256SHA256 ; key id = 54915
+groupNN.lab.  3600 IN RRSIG DNSKEY 13 2 3600 (
+              ... 54915 groupNN.lab. ... )
 
-$ dig @127.0.0.1 example.com A +dnssec +short
-93.184.216.34
-A 13 2 3600 20260819 20260805 41230 example.com. ...
+$ dig @127.0.0.1 www.groupNN.lab A +dnssec +short
+10.53.G.10
+A 13 3 3600 20261221185048 20261207212738 41230 groupNN.lab. ...
 ```
 
-`delv` valida la cadena de confianza de punta a punta, no solo que la firma exista:
+Los secundarios sirven la misma zona firmada sin que hayas tocado su configuración: `dig @10.53.G.11 www.groupNN.lab A +dnssec +short` devuelve lo mismo.
+
+`delv` valida la cadena de confianza de punta a punta, no solo que la firma exista. Para eso necesita un resolver recursivo que le traiga cada eslabón (el DS del padre, las DNSKEY), así que no se le pregunta al autoritativo sino a un resolver. En internet, `delv @<tu resolver> …` valida desde el ancla de la raíz que trae incorporada; en el laboratorio, `lab.` no cuelga de la raíz real, así que se usa `delv-lab`, que es `delv` con el ancla de confianza de `lab.` (capítulo 08), contra el resolver del master:
 
 ```
-$ delv @127.0.0.1 example.com A
-;; validating example.com/A: no valid signature found... 
-;; resolution failed: insecure
-93.184.216.34
+$ delv-lab @10.53.0.1 www.groupNN.lab A
+; unsigned answer
+www.groupNN.lab.	3600	IN	A	10.53.G.10
 ```
 
-Ese `insecure` es **esperado en este punto** — no es un error. `delv` (y cualquier validador real) no tiene forma de confiar en la KSK de `example.com` todavía, porque el DS que la certificaría no está publicado en el padre. La zona está firmada y es internamente consistente, pero la cadena de confianza del módulo 1 todavía tiene un eslabón roto — falta el próximo paso.
+Ese `unsigned answer` (zona insegura) es **esperado en este punto** — no es un error. `delv` (y cualquier validador real) no tiene forma de confiar en la KSK de `groupNN.lab.` todavía, porque el DS que la certificaría no está publicado en el padre: `lab.` prueba, con un NSEC firmado, que no hay DS para tu zona, y el validador la trata como no firmada. La zona está firmada y es internamente consistente, pero la cadena de confianza del módulo 1 todavía tiene un eslabón roto — falta el próximo paso.
 
-`dnssec-verify` chequea la señal completa sin depender del padre — sirve para confirmar que la firma es correcta antes de publicar nada:
+`dnssec-verify` chequea la firma completa sin depender del padre — sirve para confirmar que la firma es correcta antes de publicar nada. Dos detalles antes de correrlo: dale a `named` un minuto para terminar de firmar la zona completa (antes de eso, `dnssec-verify` responde `No valid NSEC/NSEC3 chain`), y vuelca al archivo los cambios que todavía están en el journal con `rndc sync`. El archivo firmado, además, está en formato binario (`raw`), así que hay que indicarlo con `-I raw`:
 
 ```
-$ dnssec-verify -o example.com /var/cache/bind/example.com.signed
-Loading zone 'example.com' from file '/var/cache/bind/example.com.signed'
-Verifying the zone using the following algorithms: ECDSAP256SHA256.
+$ sudo rndc sync groupNN.lab
+$ dnssec-verify -I raw -o groupNN.lab /var/lib/bind/db.groupNN.lab.signed
+Loading zone 'groupNN.lab' from file '/var/lib/bind/db.groupNN.lab.signed'
+
+Verifying the zone using the following algorithms:
+- ECDSAP256SHA256
 Zone fully signed:
 Algorithm: ECDSAP256SHA256: KSKs: 1 active, 0 stand-by, 0 revoked
                             ZSKs: 1 active, 0 stand-by, 0 revoked
 ```
 
-(El nombre exacto del archivo firmado en disco puede variar según la instalación; `rndc zonestatus example.com` muestra la ruta configurada si no es la esperada.)
-
 ## Publicación del DS en el padre
 
-El DS es un hash de la KSK — se genera a partir del archivo de clave pública de la KSK, no de la zona firmada:
+El DS es un hash de la KSK — se genera a partir del archivo de clave pública de la KSK, no de la zona firmada. Para encontrar ese archivo, busca el comentario que BIND pone en cada `.key`:
 
 ```
-$ dnssec-dsfromkey /etc/bind/keys/example.com/Kexample.com.+013+54915.key
-example.com. IN DS 54915 13 2 A94C3B1F... (SHA-256)
+$ grep -l "key-signing" /etc/bind/keys/groupNN.lab/*.key
+/etc/bind/keys/groupNN.lab/KgroupNN.lab.+013+54915.key
+$ dnssec-dsfromkey /etc/bind/keys/groupNN.lab/KgroupNN.lab.+013+54915.key
+groupNN.lab. IN DS 54915 13 2 A94C3B1F...
 ```
 
-Ese registro (key tag, algoritmo, tipo de digest, hash) es lo que se sube al **padre** — el registrador o el operador del TLD, en el mismo lugar donde se gestionan los NS y el glue vistos en el módulo 3. El flujo:
+Ese registro (key tag, algoritmo, tipo de digest — 2 es SHA-256 —, hash) es lo que se sube al **padre** — el registrador o el operador del TLD, en el mismo lugar donde se gestionan los NS y el glue vistos en el módulo 3; en el laboratorio, la parte **DS** de la pestaña **Registrador** de la página. El flujo:
 
 1. Confirmar que la zona ya está sirviendo RRSIG/DNSKEY válidos (paso anterior) — **nunca publicar el DS antes de esto**. Si el DS está en el padre pero la zona no firma correctamente, cualquier resolver validador empieza a rechazar toda la zona.
-2. Cargar el DS en el panel del registrador/TLD.
+2. Cargar el DS en el panel del registrador/TLD, y comprobar que el padre lo publica: `dig +norec @10.53.0.1 groupNN.lab DS`.
 3. Esperar propagación (TTL del DS en el padre + caché de resolvers, igual que con los NS en el módulo 3).
-4. Volver a correr `delv` — con el DS ya propagado, el resultado debería pasar de `insecure` a validado:
+4. Volver a correr `delv` — con el DS ya propagado, el resultado debería pasar de `unsigned answer` a validado:
 
 ```
-$ delv @127.0.0.1 example.com A
+$ delv-lab @10.53.0.1 www.groupNN.lab A
 ; fully validated
-93.184.216.34
+www.groupNN.lab.	3600	IN	A	10.53.G.10
+www.groupNN.lab.	3600	IN	RRSIG	A 13 3 3600 ...
 ```
 
-Con esto, la cadena de confianza del módulo 1 (raíz → TLD → `example.com`) queda completa.
+Un `dig www.groupNN.lab A` contra el resolver muestra ahora el flag `ad`: el resolver validó la respuesta. Con esto, la cadena de confianza del módulo 1 queda completa: en internet, raíz → TLD → tu zona; en el laboratorio, ancla de `lab.` → `lab.` → `groupNN.lab.`
 
 ## Rollovers: panorama general
 
@@ -209,11 +252,13 @@ Los estados internos de una clave durante un rollover, los tiempos de seguridad 
 | Concepto | Qué logra |
 | --- | --- |
 | `dnssec-policy` | Perfil reutilizable: algoritmo, tiempos de vida de KSK/ZSK, parámetros de firma |
-| `inline-signing yes` | El archivo de zona pasa a ser fuente sin firmar; `named` mantiene la copia firmada por separado |
+| `inline-signing yes` | El archivo de zona pasa a ser fuente sin firmar; `named` mantiene la copia firmada por separado, en el mismo directorio |
+| `rndc reconfig` | Aplica un cambio en la configuración de una zona; `rndc reload zona` solo relee sus datos |
+| `rndc dnssec -status` | Estado de las claves de una zona con `dnssec-policy` |
 | `dnssec-dsfromkey` | Genera el registro DS a partir de la KSK, para publicar en el padre |
 | DS en el padre | Cierra la cadena de confianza — sin esto, la zona firma pero nadie la valida |
 | Rollover de ZSK vs KSK | El de ZSK es automático e interno; el de KSK requiere actualizar el DS a mano |
 
-- El mismo primario del módulo 3 ahora firma la zona; el secundario sigue funcionando sin cambios.
-- Firmar la zona no alcanza por sí solo — sin el DS publicado en el padre, un validador real la sigue viendo como `insecure`.
+- El mismo primario del módulo 3 ahora firma la zona; los secundarios siguen funcionando sin cambios.
+- Firmar la zona no alcanza por sí solo — sin el DS publicado en el padre, un validador real la sigue viendo como insegura (`unsigned answer`).
 - Siguiente: [05-Monitoreo-Troubleshooting.md](05-Monitoreo-Troubleshooting.md) — qué vigilar en una zona firmada y cómo diagnosticar cuando algo falla.

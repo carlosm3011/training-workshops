@@ -39,6 +39,24 @@ set_body_bullets(body2, [
 ], size=17, space_after=12)
 
 # ---------------------------------------------------------------------------
+# Slide 2b -- TITLE_ONLY + table: los nombres del laboratorio
+# ---------------------------------------------------------------------------
+s2b = prs.slides.add_slide(layouts["TITLE_ONLY"])
+set_title(s2b, "Los ejemplos usan los nombres del laboratorio")
+add_table(s2b, Inches(0.4), Inches(1.2), Inches(9.2), Inches(2.2), [
+    ("Servidor", "Nombre", "IPv4", "Rol"),
+    ("groupNN-0", "ns0.groupNN.lab.", "10.53.G.10", "primario (desde el módulo 4, firma)"),
+    ("groupNN-1", "ns1.groupNN.lab.", "10.53.G.11", "secundario"),
+    ("groupNN-2", "ns2.groupNN.lab.", "10.53.G.12", "secundario"),
+], col_widths=[Inches(1.7), Inches(2.6), Inches(1.7), Inches(3.2)], size=13, header_size=14,
+    first_col_bold=True, mono_cols={0, 1, 2})
+add_multiline_textbox(s2b, Inches(0.4), Inches(3.65), Inches(9.2), Inches(1.2), [
+    "NN = tu grupo con dos dígitos (03); G = sin el cero (3): group03.lab., 10.53.3.10.",
+    "La zona padre es lab., en el master (10.53.0.1), que además es el resolver validador.",
+    "Fuera del laboratorio: tu zona, tus servidores y el TLD de tu dominio.",
+], size=14, color=GRAY)
+
+# ---------------------------------------------------------------------------
 # Slide 3 -- TITLE_ONLY: Instalación
 # ---------------------------------------------------------------------------
 s3 = prs.slides.add_slide(layouts["TITLE_ONLY"])
@@ -48,10 +66,10 @@ add_code_block(s3, Inches(0.4), Inches(1.15), Inches(9.2), Inches(3.6), [
     "$ sudo apt install bind9 bind9utils bind9-dnsutils",
     "",
     "$ named -v",
-    "BIND 9.18.28 (Extended Support Version) <id:...>",
+    "BIND 9.18.39-0ubuntu0.24.04.9-Ubuntu (Extended Support Version) <id:>",
     "",
     "$ systemctl status bind9",
-    "● bind9.service - BIND Domain Name Server",
+    "● named.service - BIND Domain Name Server",
     "     Active: active (running)",
 ], size=13)
 
@@ -92,7 +110,9 @@ s6 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s6, "Los datos viven aparte de la configuración")
 body6 = get_placeholder(s6, idx=1)
 set_body_bullets(body6, [
-    "/var/cache/bind/ — directorio de trabajo por defecto: archivos de zona, journals (.jnl), zonas transferidas",
+    "/var/lib/bind/ — zonas primarias: named escribe junto a ellas journals (.jnl) y, con firma inline, la copia firmada",
+    "/var/cache/bind/ — directorio de trabajo: zonas transferidas desde un primario",
+    "/etc/bind es root:bind 2755 — named lo lee, pero no puede escribir en él",
     "/etc/bind/rndc.key — clave que usa rndc para autenticarse contra el servidor",
 ], size=18, space_after=14)
 
@@ -125,14 +145,16 @@ for i in (0, 2, 4):
 # ---------------------------------------------------------------------------
 s9 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s9, "Habilitar rndc desde otra máquina")
-add_code_block(s9, Inches(0.4), Inches(1.1), Inches(9.2), Inches(1.7), [
-    "# En named.conf.options del servidor a controlar:",
+add_code_block(s9, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.1), [
+    "# En named.conf.options del servidor a controlar (ns1):",
+    "include \"/etc/bind/rndc.key\";   // con controls, la clave no se carga sola",
     "controls {",
-    "    inet 192.0.2.2 port 953",
-    "        allow { 203.0.113.10; } keys { \"rndc-key\"; };",
+    "    inet 127.0.0.1 port 953 allow { localhost; } keys { \"rndc-key\"; };",
+    "    inet 10.53.G.11 port 953",
+    "        allow { 10.53.G.10; } keys { \"rndc-key\"; };",
     "};",
 ], size=13)
-add_multiline_textbox(s9, Inches(0.4), Inches(3.0), Inches(9.2), Inches(1.2), [
+add_multiline_textbox(s9, Inches(0.4), Inches(3.4), Inches(9.2), Inches(1.2), [
     "En la máquina que corre rndc hace falta además un /etc/bind/rndc.conf",
     "(Ubuntu no lo genera por defecto) con la misma clave que rndc.key.",
 ], size=14, color=GRAY)
@@ -144,32 +166,36 @@ s10 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s10, "Crear una zona autoritativa primaria")
 add_code_block(s10, Inches(0.4), Inches(1.2), Inches(9.2), Inches(1.5), [
     "# /etc/bind/named.conf.local",
-    "zone \"example.com\" {",
+    "zone \"groupNN.lab\" {",
     "    type primary;",
-    "    file \"/etc/bind/db.example.com\";",
+    "    file \"/var/lib/bind/db.groupNN.lab\";",
     "};",
 ], size=14)
-add_multiline_textbox(s10, Inches(0.4), Inches(2.95), Inches(9.2), Inches(0.6), [
+add_multiline_textbox(s10, Inches(0.4), Inches(2.95), Inches(9.2), Inches(1.0), [
     "\"master\" en versiones/documentación viejas de BIND — mismo significado que \"primary\".",
+    "Zonas primarias en /var/lib/bind: named escribe ahí journals y, con firma inline, la copia firmada.",
 ], size=13, color=GRAY, italic=True)
 
 # ---------------------------------------------------------------------------
 # Slide 11 -- TITLE_ONLY: archivo de zona
 # ---------------------------------------------------------------------------
 s11 = prs.slides.add_slide(layouts["TITLE_ONLY"])
-set_title(s11, "/etc/bind/db.example.com")
+set_title(s11, "/var/lib/bind/db.groupNN.lab")
 add_code_block(s11, Inches(0.4), Inches(1.1), Inches(9.2), Inches(4.0), [
     "$TTL 3600",
-    "example.com.     IN  SOA  ns1.example.com. admin.example.com. (",
-    "                          2026080401 ; serial",
-    "                          3600 3600 600 1209600 )",
-    "example.com.     IN  NS   ns1.example.com.",
-    "example.com.     IN  NS   ns2.example.com.",
-    "ns1.example.com. IN  A    192.0.2.1",
-    "ns2.example.com. IN  A    192.0.2.2",
-    "example.com.     IN  A    93.184.216.34",
-    "www.example.com. IN  CNAME example.com.",
-], size=13)
+    "groupNN.lab.     IN  SOA  ns0.groupNN.lab. admin.groupNN.lab. (",
+    "                          2026112701 3600 600 1209600 3600 )",
+    "groupNN.lab.     IN  NS   ns0.groupNN.lab.",
+    "groupNN.lab.     IN  NS   ns1.groupNN.lab.",
+    "groupNN.lab.     IN  NS   ns2.groupNN.lab.",
+    "ns0.groupNN.lab. IN  A    10.53.G.10",
+    "ns0.groupNN.lab. IN  AAAA fd53::G:10",
+    "ns1.groupNN.lab. IN  A    10.53.G.11",
+    "ns1.groupNN.lab. IN  AAAA fd53::G:11",
+    "ns2.groupNN.lab. IN  A    10.53.G.12",
+    "ns2.groupNN.lab. IN  AAAA fd53::G:12",
+    "www.groupNN.lab. IN  A    10.53.G.10",
+], size=12)
 
 # ---------------------------------------------------------------------------
 # Slide 12 -- TITLE_ONLY: validar, recargar, verificar
@@ -177,15 +203,16 @@ add_code_block(s11, Inches(0.4), Inches(1.1), Inches(9.2), Inches(4.0), [
 s12 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s12, "Validar, recargar, verificar")
 add_code_block(s12, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.9), [
-    "$ named-checkzone example.com /etc/bind/db.example.com",
-    "zone example.com/IN: loaded serial 2026080401",
+    "$ sudo chown bind:bind /var/lib/bind/db.groupNN.lab",
+    "$ named-checkzone groupNN.lab /var/lib/bind/db.groupNN.lab",
+    "zone groupNN.lab/IN: loaded serial 2026112701",
     "OK",
     "",
     "$ sudo rndc reload",
-    "zone reload successful",
+    "server reload successful",
     "",
-    "$ dig @127.0.0.1 example.com A +short",
-    "93.184.216.34",
+    "$ dig @127.0.0.1 www.groupNN.lab A +short",
+    "10.53.G.10",
 ], size=13)
 
 # ---------------------------------------------------------------------------
@@ -254,17 +281,18 @@ add_multiline_textbox(s15, Inches(0.4), Inches(3.7), Inches(9.2), Inches(1.0), [
 s16 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s16, "Configurar la zona secundaria")
 add_code_block(s16, Inches(0.4), Inches(1.15), Inches(9.2), Inches(1.7), [
-    "# named.conf.local del SECUNDARIO",
-    "zone \"example.com\" {",
+    "# named.conf.local de cada SECUNDARIO (ns1 y ns2)",
+    "zone \"groupNN.lab\" {",
     "    type secondary;",
-    "    primaries { 192.0.2.1; };",
-    "    file \"/var/cache/bind/example.com.secondary\";",
+    "    primaries { 10.53.G.10; };",
+    "    file \"/var/cache/bind/groupNN.lab.secondary\";",
     "};",
 ], size=13)
-add_multiline_textbox(s16, Inches(0.4), Inches(3.05), Inches(9.2), Inches(1.4), [
-    "Los NS tienen que reflejar la topología real: NS ns1 y NS ns2 declarados tanto",
-    "en el archivo de zona como en la zona padre. Si el padre delega solo a ns1,",
-    "ns2 puede estar sincronizado y ser igualmente irrelevante — nadie lo consulta.",
+add_multiline_textbox(s16, Inches(0.4), Inches(3.05), Inches(9.2), Inches(1.6), [
+    "Los NS tienen que reflejar la topología real: ns0, ns1 y ns2 declarados tanto",
+    "en el archivo de zona como en la zona padre. Si el padre delega solo a ns0,",
+    "ns1 y ns2 pueden estar sincronizados y ser igualmente irrelevantes.",
+    "La copia del secundario está en formato binario (raw): para verla, dig … AXFR.",
 ], size=13, color=GRAY)
 
 # ---------------------------------------------------------------------------
@@ -274,17 +302,17 @@ s17 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s17, "Permitir AXFR/IXFR de forma segura")
 add_code_block(s17, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.3), [
     "# En el PRIMARIO",
-    "zone \"example.com\" {",
+    "zone \"groupNN.lab\" {",
     "    type primary;",
-    "    file \"/etc/bind/db.example.com\";",
+    "    file \"/var/lib/bind/db.groupNN.lab\";",
     "    allow-transfer { key transfer-key; };",
-    "    also-notify { 192.0.2.2; };",
+    "    also-notify { 10.53.G.11; 10.53.G.12; };",
     "    notify yes;",
     "};",
 ], size=13)
 add_multiline_textbox(s17, Inches(0.4), Inches(3.6), Inches(9.2), Inches(1.0), [
     "Restringir solo por IP se puede falsificar. TSIG (tsig-keygen transfer-key)",
-    "autentica de verdad con una clave simétrica compartida entre ambos servidores.",
+    "autentica de verdad con una clave simétrica compartida entre los servidores.",
 ], size=13, color=GRAY)
 
 # ---------------------------------------------------------------------------
@@ -295,8 +323,7 @@ set_title(s18, "Consideraciones de seguridad")
 add_table(s18, Inches(0.4), Inches(1.3), Inches(9.2), Inches(2.9), [
     ("Práctica", "Por qué"),
     ("recursion no", "Un autoritativo no debe resolver para terceros — evita open resolvers"),
-    ("additional-from-cache/auth no", "Evita filtrar datos de terceros en respuestas autoritativas"),
-    ("allow-transfer { none; } global\n+ excepción por zona", "Sin esto, cualquiera puede descargar la zona completa con dig axfr"),
+    ("allow-transfer { none; } global\n+ excepción por zona", "En BIND 9.18 el default es any: sin esto, cualquiera descarga la zona completa con dig axfr"),
 ], col_widths=[Inches(3.4), Inches(5.8)], size=13, header_size=14, first_col_bold=True,
     mono_cols={0})
 
@@ -307,7 +334,7 @@ s19 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s19, "NS en la zona padre")
 body19 = get_placeholder(s19, idx=1)
 set_body_bullets(body19, [
-    "Glue records: si el NS vive dentro de la zona que delega (ns1.example.com), el padre debe publicar también su A/AAAA — si no, hay referencia circular",
+    "Glue records: si el NS vive dentro de la zona que delega (ns0.groupNN.lab.), el padre debe publicar también su A/AAAA — si no, hay referencia circular",
     "Coherencia de delegación: el set de NS del padre y el de la propia zona deben coincidir, o la delegación queda \"lame\"",
     "Los cambios de NS en el padre tardan en propagar — planificar con margen",
 ], size=17, space_after=14)
@@ -322,8 +349,9 @@ add_table(s20, Inches(0.4), Inches(1.3), Inches(9.2), Inches(3.75), [
     ("rndc.key + grupo bind", "Autentica el control local de named"),
     ("controls + rndc.conf", "Habilita y autentica el control remoto de named"),
     ("type primary / secondary", "Distingue quién tiene la copia autoritativa original"),
+    ("/var/lib/bind", "Zonas primarias: named puede escribir junto a ellas"),
     ("allow-transfer + TSIG", "Restringe y autentica quién puede copiar la zona"),
-    ("also-notify / notify yes", "El secundario se entera de cambios sin esperar el refresh"),
+    ("also-notify / notify yes", "Los secundarios se enteran de cambios sin esperar el refresh"),
     ("recursion no", "Evita que el autoritativo actúe como resolver abierto"),
 ], col_widths=[Inches(3.0), Inches(6.2)], size=12, header_size=13, first_col_bold=True,
     mono_cols={0})
