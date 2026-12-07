@@ -55,7 +55,7 @@ add_table(s4, Inches(0.4), Inches(1.3), Inches(9.2), Inches(3.8), [
     ("DS del padre vs. DNSKEY vigente", "dig DS + dnssec-dsfromkey", "Semanal / tras rollover de KSK"),
     ("Serial primario vs. secundarios", "dig SOA a cada servidor", "Cada pocos minutos"),
     ("NS y glue del padre vs. la zona", "dig NS al padre y a la zona", "Mensual / tras cambio de NS"),
-    ("Rollover en curso", "rndc signing -list", "Según la dnssec-policy"),
+    ("Rollover en curso", "rndc dnssec -status", "Según la dnssec-policy"),
 ], col_widths=[Inches(3.1), Inches(3.3), Inches(2.8)], size=11, header_size=13,
     first_col_bold=True)
 
@@ -65,20 +65,20 @@ add_table(s4, Inches(0.4), Inches(1.3), Inches(9.2), Inches(3.8), [
 s5 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s5, "Árbol de diagnóstico rápido")
 add_multiline_textbox(s5, Inches(0.4), Inches(1.05), Inches(9.2), Inches(0.4), [
-    "Reporte: \"example.com no resuelve\" / SERVFAIL",
+    "Reporte: \"groupNN.lab no resuelve\" / SERVFAIL",
 ], size=14, bold=True, color=RED)
-# Row 1: dig sin +dnssec
+# Row 1: dig +cd
 by1 = Inches(1.55)
 bh = Inches(0.62)
-add_box(s5, Inches(0.4), by1, Inches(9.2), bh, "dig sin +dnssec — ¿responde?", fill=DARK, size=13)
+add_box(s5, Inches(0.4), by1, Inches(9.2), bh, "dig +cd — ¿responde?", fill=DARK, size=13)
 by2 = Inches(2.35)
 add_box(s5, Inches(0.4), by2, Inches(4.4), bh, "No responde nada\n→ servicio caído/inalcanzable (módulo 3)", fill=GRAY, size=11)
-add_box(s5, Inches(5.2), by2, Inches(4.4), bh, "Responde datos\n→ correr delv @servidor A", fill=RED, size=11)
+add_box(s5, Inches(5.2), by2, Inches(4.4), bh, "Responde datos\n→ delv @resolver nombre +cdflag", fill=RED, size=11)
 by3 = Inches(3.15)
 labels3 = [
     "\"RRSIG has expired\"\n→ Escenario 1",
-    "DS no coincide\n→ Escenario 2",
-    "\"insecure\"\n→ falta DS (módulo 4)",
+    "\"no DNSKEY matching DS\"\n→ Escenario 2",
+    "\"unsigned answer\"\n→ falta DS (módulo 4)",
 ]
 bw3 = Inches(2.95)
 gap3 = Inches(0.18)
@@ -96,8 +96,8 @@ set_title(s6, "Herramientas")
 add_table(s6, Inches(0.4), Inches(1.2), Inches(9.2), Inches(2.6), [
     ("Herramienta", "Para qué"),
     ("dig +dnssec", "Ver RRSIG/DNSKEY tal cual los recibe un cliente"),
-    ("delv", "Validar la cadena de confianza completa, como un resolver validador"),
-    ("rndc zonestatus / signing -list", "Estado de firmado sin ir al log"),
+    ("delv (delv-lab)", "Validar la cadena de confianza completa, como un resolver validador"),
+    ("rndc zonestatus / dnssec -status", "Estado de firmado y de las claves sin ir al log"),
     ("named-checkzone / dnssec-verify", "Validar sintaxis y firma antes de confiar en que \"debería andar\""),
 ], col_widths=[Inches(3.2), Inches(6.0)], size=13, header_size=14, first_col_bold=True,
     mono_cols={0})
@@ -110,15 +110,15 @@ set_title(s7, "Un script simple de alerta")
 add_code_block(s7, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.5), [
     "#!/bin/bash",
     "# chequea-rrsig.sh — alerta si una firma vence en menos de N días",
-    "ZONA=\"example.com\"; UMBRAL_DIAS=3",
+    "ZONA=\"groupNN.lab\"; UMBRAL_DIAS=3",
     "",
-    "VENCE=$(dig +dnssec @127.0.0.1 \"$ZONA\" A | awk '/RRSIG/ {print $9; exit}')",
+    "VENCE=$(dig +dnssec @127.0.0.1 \"$ZONA\" SOA | awk '$4==\"RRSIG\" {print $9; exit}')",
     "DIAS_RESTANTES=$(( (VENCE_EPOCH - AHORA_EPOCH) / 86400 ))",
     "",
     "if [ \"$DIAS_RESTANTES\" -lt \"$UMBRAL_DIAS\" ]; then",
     "    echo \"ALERTA: RRSIG de $ZONA vence en $DIAS_RESTANTES día(s)\" | logger",
     "fi",
-], size=13)
+], size=12)
 add_multiline_textbox(s7, Inches(0.4), Inches(4.75), Inches(9.2), Inches(0.7), [
     "Corrido por cron una vez al día — cubre el escenario más común de todos.",
 ], size=13, color=GRAY, italic=True)
@@ -139,14 +139,16 @@ set_body_bullets(body8, [
 # Slide 9 -- TITLE_ONLY: el hueco entre el lab y un dominio real
 # ---------------------------------------------------------------------------
 s9 = prs.slides.add_slide(layouts["TITLE_ONLY"])
-set_title(s9, "El hueco entre el lab y un dominio real")
+set_title(s9, "El hueco entre el laboratorio y un dominio real")
 add_code_block(s9, Inches(0.4), Inches(1.15), Inches(9.2), Inches(1.3), [
-    "$ dig @1.1.1.1 example.com A         # como lo ve un resolver validador",
-    "$ dig @1.1.1.1 example.com A +cd     # validación desactivada, para comparar",
+    "$ dig @10.53.0.1 www.groupNN.lab A       # como lo ve un resolver validador",
+    "$ dig @10.53.0.1 www.groupNN.lab A +cd   # validación desactivada, para comparar",
 ], size=13)
-add_multiline_textbox(s9, Inches(0.4), Inches(2.75), Inches(9.2), Inches(1.2), [
-    "Si la primera falla (o da SERVFAIL) y la segunda funciona, el problema es",
+add_multiline_textbox(s9, Inches(0.4), Inches(2.75), Inches(9.2), Inches(2.0), [
+    "Si la primera falla (SERVFAIL) y la segunda funciona, el problema es",
     "específicamente de DNSSEC — no de DNS en general.",
+    "groupNN.lab. tiene un DS real en lab., pero no se ve desde internet: para un",
+    "dominio real, lo mismo contra un resolver público y DNSViz.",
 ], size=15)
 
 # ---------------------------------------------------------------------------
@@ -156,7 +158,7 @@ s10 = prs.slides.add_slide(layouts["SECTION_TITLE_AND_DESCRIPTION"])
 set_title(s10, "Tres escenarios")
 sub10 = get_placeholder(s10, idx=1)
 r = sub10.text_frame.paragraphs[0].add_run()
-r.text = "Reproducidos deliberadamente sobre el mismo example.com"
+r.text = "Reproducidos deliberadamente sobre la misma groupNN.lab."
 r.font.size = Pt(18)
 r.font.name = FONT
 body10 = get_placeholder(s10, idx=2)
@@ -169,7 +171,8 @@ s11 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s11, "Escenario 1: firma vencida")
 body11 = get_placeholder(s11, idx=1)
 set_body_bullets(body11, [
-    "La causa más común en la práctica: named estuvo caído más tiempo del que dura la validez de las firmas",
+    "La causa más común en la práctica: el primario que firma estuvo caído más tiempo del que dura la validez de las firmas",
+    "Los secundarios siguen sirviendo la última zona firmada — nadie renueva las firmas",
     "Una firma tiene fecha de vencimiento absoluta — no le importa si el servidor estuvo vivo",
     "Para reproducirlo en minutos, achicamos la política solo para este ejercicio",
 ], size=17, space_after=13)
@@ -182,15 +185,16 @@ set_title(s12, "Reproducir la caída")
 add_code_block(s12, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.6), [
     "signatures-validity PT10M;   // normalmente P2W",
     "signatures-refresh PT5M;     // normalmente P5D",
+    "signatures-jitter PT1M;      // si no, named-checkconf la rechaza",
     "",
     "$ sudo rndc reconfig",
-    "$ sudo systemctl stop bind9",
-    "$ sleep 720                  # 12 minutos — más que la validez",
-    "$ sudo systemctl start bind9",
+    "$ sudo rndc reload groupNN.lab   # serial nuevo: SOA firmado por 10 min",
+    "$ sudo systemctl stop bind9      # en ns0",
+    "$ sleep 720                      # 12 minutos — más que la validez",
 ], size=13)
 add_multiline_textbox(s12, Inches(0.4), Inches(4.0), Inches(9.2), Inches(0.9), [
-    "named vuelve a levantar sirviendo la última zona firmada que tenía en disco",
-    "— con la firma ya vencida, hasta que su ciclo de mantenimiento la renueve.",
+    "La política nueva solo rige para las firmas nuevas: el serial nuevo fuerza una.",
+    "ns1 y ns2 siguen sirviendo la zona — con la firma ya vencida.",
 ], size=13, color=GRAY)
 
 # ---------------------------------------------------------------------------
@@ -199,15 +203,15 @@ add_multiline_textbox(s12, Inches(0.4), Inches(4.0), Inches(9.2), Inches(0.9), [
 s13 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s13, "SERVFAIL — y la recuperación automática")
 add_code_block(s13, Inches(0.4), Inches(1.1), Inches(9.2), Inches(1.7), [
-    "$ delv @127.0.0.1 example.com A",
-    ";; verify failed due to bad signature: RRSIG has expired",
-    ";; broken trust chain resolving 'example.com/A/IN'",
-    ";; resolution failed: SERVFAIL",
+    "$ delv-lab @10.53.0.1 groupNN.lab SOA +cdflag",
+    ";; validating groupNN.lab/SOA: verify failed due to bad signature",
+    "   (keyid=41230): RRSIG has expired",
+    ";; resolution failed: RRSIG has expired",
 ], size=13)
 add_code_block(s13, Inches(0.4), Inches(3.05), Inches(9.2), Inches(1.15), [
-    "$ delv @127.0.0.1 example.com A     # named renovó la firma solo",
+    "$ sudo systemctl start bind9           # en ns0: renueva las firmas",
+    "$ delv-lab @10.53.0.1 groupNN.lab SOA",
     "; fully validated",
-    "93.184.216.34",
 ], size=13)
 add_multiline_textbox(s13, Inches(0.4), Inches(4.4), Inches(9.2), Inches(0.6), [
     "No olvidar revertir la política a los valores reales del módulo 4 después del ejercicio.",
@@ -221,7 +225,7 @@ set_title(s14, "Escenario 2: DS que no coincide con la DNSKEY")
 body14 = get_placeholder(s14, idx=1)
 set_body_bullets(body14, [
     "Reproduce el error más común al publicar el DS: un carácter mal copiado al registrador",
-    "delv -a permite validar contra un trust anchor declarado a mano, sin depender del padre real",
+    "En el laboratorio: publicar en Registrador el DS con un carácter del digest cambiado — el panel, como un registrador real, solo revisa el formato",
     "Mismo síntoma que un rollover de KSK donde el DS no se actualizó a tiempo",
 ], size=17, space_after=13)
 
@@ -229,7 +233,7 @@ set_body_bullets(body14, [
 # Slide 15 -- TITLE_AND_TWO_COLUMNS: DS correcto vs incorrecto
 # ---------------------------------------------------------------------------
 s15 = prs.slides.add_slide(layouts["TITLE_AND_TWO_COLUMNS"])
-set_title(s15, "El mismo delv, dos trust anchors")
+set_title(s15, "La misma zona, dos DS")
 col1 = get_placeholder(s15, idx=1)
 col2 = get_placeholder(s15, idx=2)
 tf1 = col1.text_frame
@@ -240,9 +244,10 @@ if pPr is not None:
     p._p.remove(pPr)
 r = p.add_run(); r.text = "DS correcto"; r.font.bold = True; r.font.size = Pt(16); r.font.name = FONT; r.font.color.rgb = RED
 add_code_block(s15, Inches(0.5), Inches(2.0), Inches(4.2), Inches(1.4), [
-    "$ delv -a ta-correcto.conf ...",
+    "$ dig @10.53.0.1 www.groupNN.lab A",
+    "status: NOERROR, flags: ... ad",
+    "$ delv-lab @10.53.0.1 groupNN.lab SOA",
     "; fully validated",
-    "93.184.216.34",
 ], size=11)
 tf2 = col2.text_frame
 tf2.word_wrap = True
@@ -250,12 +255,13 @@ p2 = tf2.paragraphs[0]
 pPr2 = p2._pPr
 if pPr2 is not None:
     p2._p.remove(pPr2)
-r2 = p2.add_run(); r2.text = "DS con un dígito alterado"; r2.font.bold = True; r2.font.size = Pt(16); r2.font.name = FONT; r2.font.color.rgb = RED
+r2 = p2.add_run(); r2.text = "DS con un carácter alterado"; r2.font.bold = True; r2.font.size = Pt(16); r2.font.name = FONT; r2.font.color.rgb = RED
 add_code_block(s15, Inches(5.1), Inches(2.0), Inches(4.4), Inches(1.4), [
-    "$ delv -a ta-incorrecto.conf ...",
-    ";; verify failed: DS does not",
-    "   match DNSKEY",
-    ";; resolution failed: SERVFAIL",
+    "$ dig @10.53.0.1 www.groupNN.lab A",
+    "status: SERVFAIL",
+    "$ delv-lab ... SOA +vtrace +cdflag",
+    ";; ... no DNSKEY matching DS",
+    ";; resolution failed: broken trust chain",
 ], size=11)
 add_multiline_textbox(s15, Inches(0.5), Inches(3.7), Inches(9.0), Inches(1.2), [
     "dnssec-verify sobre la zona sigue diciendo que todo firma perfecto — el",
@@ -268,11 +274,11 @@ add_multiline_textbox(s15, Inches(0.5), Inches(3.7), Inches(9.0), Inches(1.2), [
 s16 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s16, "Escenario 3: secundario desincronizado")
 add_code_block(s16, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.0), [
-    "$ dig @192.0.2.1 example.com SOA +short   # primario",
-    "ns1.example.com. admin.example.com. 2026080502 ...",
-    "",
-    "$ dig @192.0.2.2 example.com SOA +short   # secundario",
-    "ns1.example.com. admin.example.com. 2026080401 ...   # ¡serial viejo!",
+    "# en ns0, por error: allow-transfer { 10.53.G.11; };",
+    "$ dig @10.53.G.11 groupNN.lab SOA +short   # ns1",
+    "ns0.groupNN.lab. admin.groupNN.lab. 2026120702 ...",
+    "$ dig @10.53.G.12 groupNN.lab SOA +short   # ns2",
+    "ns0.groupNN.lab. admin.groupNN.lab. 2026120701 ...   # ¡serial viejo!",
 ], size=13)
 add_multiline_textbox(s16, Inches(0.4), Inches(3.35), Inches(9.2), Inches(1.4), [
     "La transferencia falla en silencio — el secundario sigue respondiendo con su",
@@ -286,13 +292,13 @@ add_multiline_textbox(s16, Inches(0.4), Inches(3.35), Inches(9.2), Inches(1.4), 
 s17 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s17, "Diagnóstico y arreglo")
 add_code_block(s17, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.3), [
-    "$ sudo rndc retransfer example.com   # en el secundario",
-    "... failed to connect: timed out",
+    "$ sudo rndc retransfer groupNN.lab   # en ns2",
+    "... failed while receiving responses: REFUSED",
     "",
-    "# resuelto el ACL/firewall:",
-    "$ sudo rndc retransfer example.com",
-    "$ dig @192.0.2.2 example.com SOA +short",
-    "ns1.example.com. admin.example.com. 2026080502 ...   # sincronizado",
+    "# de nuevo allow-transfer { key transfer-key; }; y rndc reconfig en ns0:",
+    "$ sudo rndc retransfer groupNN.lab",
+    "$ dig @10.53.G.12 groupNN.lab SOA +short",
+    "ns0.groupNN.lab. admin.groupNN.lab. 2026120702 ...   # sincronizado",
 ], size=13)
 add_multiline_textbox(s17, Inches(0.4), Inches(3.7), Inches(9.2), Inches(0.9), [
     "Mismo orden de diagnóstico que en el módulo 3: ACL/TSIG del primario,",
@@ -321,7 +327,7 @@ s19 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s19, "Resumen")
 body19 = get_placeholder(s19, idx=1)
 set_body_bullets(body19, [
-    "delv distingue insecure, SERVFAIL por firma vencida, y SERVFAIL por DS que no coincide",
+    "delv distingue unsigned answer, SERVFAIL por firma vencida, y SERVFAIL por DS que no coincide",
     "Una zona puede firmar perfecto (dnssec-verify OK) y aun así fallar la validación para todos",
     "Un secundario desincronizado no avisa solo — hay que vigilar el serial activamente",
     "Siguiente: Módulo 6 — separar el firmado de la publicación en servidores distintos",

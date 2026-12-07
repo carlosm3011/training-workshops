@@ -61,7 +61,7 @@ www.groupNN.lab.    IN  A     10.53.G.10
 
 Los tres NS y sus direcciones coinciden con la delegación y el glue que `lab.` ya publica: es la "coherencia de delegación" del final del módulo 3.
 
-En el laboratorio, las zonas van en `/var/lib/bind`, no en `/etc/bind` como en el libro: ahí `named` puede escribir archivos junto a la zona (journals y, en el laboratorio de firma, la copia firmada). Dale el archivo al usuario `bind` y revísalo:
+Las zonas van en `/var/lib/bind`, no en `/etc/bind` (módulo 3): ahí `named` puede escribir archivos junto a la zona (journals y, en el laboratorio de firma, la copia firmada). Dale el archivo al usuario `bind` y revísalo:
 
 ```
 # chown bind:bind /var/lib/bind/db.groupNN.lab
@@ -307,7 +307,7 @@ En la página del laboratorio, en la parte **DS** de la pestaña **Registrador**
 
 Objetivo: `groupNN-0` sigue firmando, pero deja de ser público: sale del conjunto NS de la zona y de la delegación en `lab.`, y deja de responder consultas. `groupNN-1` y `groupNN-2` quedan como los únicos servidores públicos.
 
-En el libro, `ns1` pasa a ser el signer y se agrega un `ns3` nuevo. En el laboratorio, `ns1` y `ns2` ya son secundarios desde la primera parte, así que el cambio es más simple: `ns0` pasa a llamarse `signer` y sale de la delegación.
+Como en el módulo 6, `ns1` y `ns2` ya son secundarios desde la primera parte, así que `ns0` pasa a llamarse `signer` y sale de la delegación.
 
 | Nodo | Antes | Después |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ Respecto del archivo de la parte 1 cambian el SOA (`signer` en lugar de `ns0`), 
 # dig @10.53.G.11 groupNN.lab NS +short
 ```
 
-Los secundarios reciben la zona nueva, ya firmada, por NOTIFY. Por ahora `lab.` todavía delega a los tres: es el paso 1 del procedimiento del módulo 6 ("durante la transición, el padre delega a todos").
+Los secundarios reciben la zona nueva, ya firmada, por NOTIFY. Por ahora `lab.` todavía delega a los tres: es el paso 1 del procedimiento del módulo 6 ("el padre sigue delegando a los tres").
 
 ### 2. Los públicos: aceptar NOTIFY solo del signer
 
@@ -404,7 +404,7 @@ y recarga con `named-checkconf && rndc reload`. El signer sigue firmando, notifi
 ; fully validated
 ```
 
-El signer responde `REFUSED`, no un timeout como en el libro: `allow-query` hace que BIND rechace la consulta, pero el paquete sigue llegando a `named`. Para que ni siquiera llegue hace falta un firewall, la "primera capa" de las buenas prácticas del módulo 6.
+El signer responde `REFUSED`, no un timeout: `allow-query` hace que BIND rechace la consulta, pero el paquete sigue llegando a `named`. Para que ni siquiera llegue hace falta un firewall, la "primera capa" de las buenas prácticas del módulo 6.
 
 La validación no cambió: el DS en `lab.` sigue apuntando a la misma KSK, que nunca salió del signer.
 

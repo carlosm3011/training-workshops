@@ -1,6 +1,16 @@
 # 03 - Zonas autoritativas con BIND
 
-Hasta ahora vimos DNSSEC en abstracto: qué problema resuelve y qué registros usa. Antes de firmar nada hace falta un servidor autoritativo funcionando. Este módulo levanta ese servidor con BIND 9 sobre Ubuntu — sin firma todavía, eso es el [módulo 4](04-Firmando-con-BIND-y-KASP.md). Vamos a publicar la misma zona `example.com` que usamos como ejemplo en el [módulo 1](01-Introduccion.md), ahora en un servidor real.
+Hasta ahora vimos DNSSEC en abstracto: qué problema resuelve y qué registros usa. Antes de firmar nada hace falta un servidor autoritativo funcionando. Este módulo levanta ese servidor con BIND 9 sobre Ubuntu — sin firma todavía, eso es el [módulo 4](04-Firmando-con-BIND-y-KASP.md).
+
+**Los nombres y las direcciones de los ejemplos.** Desde este módulo hasta el 6, los ejemplos usan los del laboratorio del curso ([capítulo 08](08-Guia-del-Laboratorio.md)), para que puedas seguirlos tal cual en tus nodos. **`NN`** es tu número de grupo con dos dígitos (`01`, `02` …) y **`G`** el mismo número sin el cero a la izquierda: el grupo 3 tiene la zona `group03.lab.` y su primer servidor es `10.53.3.10`.
+
+| Servidor | Nombre | IPv4 | IPv6 | Rol en los módulos 3 a 5 |
+| --- | --- | --- | --- | --- |
+| `groupNN-0` | `ns0.groupNN.lab.` | `10.53.G.10` | `fd53::G:10` | primario (desde el módulo 4, además firma) |
+| `groupNN-1` | `ns1.groupNN.lab.` | `10.53.G.11` | `fd53::G:11` | secundario |
+| `groupNN-2` | `ns2.groupNN.lab.` | `10.53.G.12` | `fd53::G:12` | secundario |
+
+La zona padre es `lab.`, un TLD que solo existe en el laboratorio, servido por el master (`10.53.0.1`), que además es el resolver validador del laboratorio. Fuera del laboratorio, reemplaza `groupNN.lab.` por tu zona, las direcciones por las de tus servidores, y `lab.` por el TLD de tu dominio.
 
 ## Instalando BIND 9 en Ubuntu
 
@@ -17,10 +27,10 @@ Verificación básica:
 
 ```
 $ named -v
-BIND 9.18.28 (Extended Support Version) <id:...>
+BIND 9.18.39-0ubuntu0.24.04.9-Ubuntu (Extended Support Version) <id:>
 
 $ systemctl status bind9
-● bind9.service - BIND Domain Name Server
+● named.service - BIND Domain Name Server
      Active: active (running)
 ```
 
@@ -44,20 +54,20 @@ graph LR
     NC --> DEF["named.conf.default-zones"]
 ```
 
-Los datos viven aparte de la configuración:
+Los datos viven aparte de la configuración, en dos directorios con usos distintos:
 
-- `/var/cache/bind/` — directorio de trabajo por defecto (`directory` en `named.conf.options`). Ahí van los archivos de zona, journals (`.jnl`) y las zonas transferidas de un primario.
+- `/var/lib/bind/` — los archivos de zona de los que el servidor es **primario**. `named` necesita escribir junto a ellos: journals (`.jnl`) y, con la firma inline del módulo 4, la copia firmada. `/etc/bind`, en cambio, es de `root:bind` con permisos `2755`: `named` lo puede leer pero no escribir en él.
+- `/var/cache/bind/` — el directorio de trabajo (`directory` en `named.conf.options`): ahí van las zonas transferidas desde un primario, que el secundario puede volver a pedir cuando quiera.
 - `/etc/bind/rndc.key` — clave usada por `rndc` (la herramienta de control remoto de `named`) para autenticarse contra el servidor. Detalle de configuración y errores comunes, a continuación.
 
 ## Configurando rndc
 
 `rndc` es el canal por el que se le habla a `named` en caliente (`reload`, `retransfer`, `freeze`, etc.) — no es un simple wrapper de línea de comandos, es un cliente que se conecta por TCP (puerto 953 por defecto) a un canal de control separado del propio DNS, autenticado con una clave compartida en vez de usuario/contraseña. Vale la pena mirarlo de cerca antes de depender de él, porque en la práctica es de lo primero que falla en una instalación nueva.
 
-**Qué trae Ubuntu por defecto.** El paquete `bind9` genera la clave automáticamente al instalarse (`/etc/bind/rndc.key`), y `named.conf` la incluye:
+**Qué trae Ubuntu por defecto.** El paquete `bind9` genera la clave automáticamente al instalarse (`/etc/bind/rndc.key`), y `named` la usa sin que haga falta incluirla en `named.conf`:
 
 ```
 $ cat /etc/bind/named.conf
-include "/etc/bind/rndc.key";
 include "/etc/bind/named.conf.options";
 include "/etc/bind/named.conf.local";
 include "/etc/bind/named.conf.default-zones";
@@ -67,10 +77,10 @@ Si no declaras un bloque `controls` explícito en `named.conf.options`, `named` 
 
 ```
 $ ls -l /etc/bind/rndc.key
--rw-r----- 1 bind bind 77 ago  4 10:00 /etc/bind/rndc.key
+-rw-r----- 1 bind bind 100 ago  4 10:00 /etc/bind/rndc.key
 ```
 
-El archivo es legible solo por `root` y por el grupo `bind`. Si corres `rndc` como un usuario normal sin `sudo`, va a fallar — y el mensaje de error no dice "permiso denegado", dice algo más genérico:
+El archivo es legible solo por el usuario y el grupo `bind` (y por `root`). Si corres `rndc` como un usuario normal sin `sudo`, va a fallar — y el mensaje de error no dice "permiso denegado", dice algo más genérico:
 
 ```
 $ rndc reload
@@ -97,16 +107,21 @@ $ sudo systemctl restart bind9
 
 `rndc-confgen -a` sobreescribe `/etc/bind/rndc.key` directamente — no hace falta tocar `named.conf.options` a mano si vas a seguir controlando el servidor solo desde localhost.
 
-**Habilitar rndc desde otra máquina.** Este es el caso que efectivamente hace falta para el `rndc retransfer` de la próxima sección, si el primario y el secundario están en hosts distintos: el canal de control, por default, solo escucha en loopback. Nada externo puede hablarle a `named` aunque tenga la clave correcta — hay que declarar `controls` explícitamente en `named.conf.options` **del servidor que se quiere controlar**:
+**Habilitar rndc desde otra máquina.** Este es el caso que hace falta si quieres, por ejemplo, correr el `rndc retransfer` de la próxima sección en un secundario desde el primario, o desde un host de administración: el canal de control, por default, solo escucha en loopback. Nada externo puede hablarle a `named` aunque tenga la clave correcta — hay que declarar `controls` explícitamente en `named.conf.options` **del servidor que se quiere controlar**. Por ejemplo, en `ns1` (`10.53.G.11`), para controlarlo desde `ns0` (`10.53.G.10`):
 
 ```
+include "/etc/bind/rndc.key";
+
 controls {
-    inet 192.0.2.2 port 953
-        allow { 203.0.113.10; } keys { "rndc-key"; };
+    inet 127.0.0.1 port 953 allow { localhost; } keys { "rndc-key"; };
+    inet 10.53.G.11 port 953
+        allow { 10.53.G.10; } keys { "rndc-key"; };
 };
 ```
 
-Y en la máquina desde la que se va a correr `rndc` (un host de administración, o el propio secundario apuntando a sí mismo) hace falta un `/etc/bind/rndc.conf` — que Ubuntu no genera por default, hay que crearlo:
+Dos detalles: al declarar `controls`, el canal por defecto de `127.0.0.1` deja de existir, así que la primera línea `inet` lo vuelve a abrir; y la clave ya no se carga sola, así que hay que incluir `rndc.key` (si no, `named-checkconf` responde `unknown key 'rndc-key'`).
+
+Y en la máquina desde la que se va a correr `rndc` hace falta un `/etc/bind/rndc.conf` — que Ubuntu no genera por default, hay que crearlo:
 
 ```
 # /etc/bind/rndc.conf
@@ -116,49 +131,59 @@ key "rndc-key" {
 };
 
 options {
-    default-server 192.0.2.2;
+    default-server 10.53.G.11;
     default-key "rndc-key";
 };
 ```
 
-El secreto tiene que ser textualmente el mismo que en el `/etc/bind/rndc.key` del servidor controlado. Con esto, `rndc -s 192.0.2.2 reload example.com` ya no depende de un `rndc.key` local — usa lo declarado en `rndc.conf`.
+El secreto tiene que ser textualmente el mismo que en el `/etc/bind/rndc.key` del servidor controlado. Con esto, `rndc -s 10.53.G.11 status` ya no depende de un `rndc.key` local — usa lo declarado en `rndc.conf`. Ojo: con `rndc.conf` presente, `rndc` lo usa en lugar de `rndc.key` también para el servidor local (lo avisa con un `WARNING: key file (/etc/bind/rndc.key) exists, but using default configuration file`), así que `default-server` decide a quién le habla un `rndc` sin `-s`.
 
 ## Crear una zona autoritativa primaria
 
-En `named.conf.local`:
+En `named.conf.local` de `ns0`:
 
 ```
-zone "example.com" {
+zone "groupNN.lab" {
     type primary;
-    file "/etc/bind/db.example.com";
+    file "/var/lib/bind/db.groupNN.lab";
 };
 ```
 
 (En versiones viejas de BIND — y en gran parte de la documentación dando vueltas — vas a ver `type master;` en vez de `type primary;`. Son sinónimos; `primary`/`secondary` es la terminología actual.)
 
-Archivo de zona `/etc/bind/db.example.com`, coherente con el que vimos sin firmar en el módulo 1:
+Archivo de zona `/var/lib/bind/db.groupNN.lab`, con la misma estructura que el `example.com` que vimos sin firmar en el módulo 1:
 
 ```zone
 $TTL 3600
-example.com.        IN  SOA   ns1.example.com. admin.example.com. (
-                                     2026080401 ; serial
+groupNN.lab.        IN  SOA   ns0.groupNN.lab. admin.groupNN.lab. (
+                                     2026112701 ; serial
                                      3600       ; refresh
                                      600        ; retry
                                      1209600    ; expire
                                      3600 )     ; minimum
-example.com.        IN  NS    ns1.example.com.
-example.com.        IN  NS    ns2.example.com.
-ns1.example.com.    IN  A     192.0.2.1
-ns2.example.com.    IN  A     192.0.2.2
-example.com.        IN  A     93.184.216.34
-www.example.com.    IN  CNAME example.com.
+groupNN.lab.        IN  NS    ns0.groupNN.lab.
+groupNN.lab.        IN  NS    ns1.groupNN.lab.
+groupNN.lab.        IN  NS    ns2.groupNN.lab.
+ns0.groupNN.lab.    IN  A     10.53.G.10
+ns0.groupNN.lab.    IN  AAAA  fd53::G:10
+ns1.groupNN.lab.    IN  A     10.53.G.11
+ns1.groupNN.lab.    IN  AAAA  fd53::G:11
+ns2.groupNN.lab.    IN  A     10.53.G.12
+ns2.groupNN.lab.    IN  AAAA  fd53::G:12
+www.groupNN.lab.    IN  A     10.53.G.10
+```
+
+El archivo va en `/var/lib/bind/`, no en `/etc/bind/`: en el módulo 4, `named` va a escribir la copia firmada y sus journals junto a él, y en `/etc/bind` falla con `permission denied`. Dale el archivo al usuario `bind`:
+
+```
+$ sudo chown bind:bind /var/lib/bind/db.groupNN.lab
 ```
 
 Antes de recargar, validar sintaxis:
 
 ```
-$ named-checkzone example.com /etc/bind/db.example.com
-zone example.com/IN: loaded serial 2026080401
+$ named-checkzone groupNN.lab /var/lib/bind/db.groupNN.lab
+zone groupNN.lab/IN: loaded serial 2026112701
 OK
 
 $ named-checkconf
@@ -170,29 +195,29 @@ Recargar y confirmar que `named` la tomó:
 
 ```
 $ sudo rndc reload
-zone reload successful
+server reload successful
 
-$ journalctl -u named --since "1 min ago"
-... zone example.com/IN: loaded serial 2026080401
+$ journalctl -u named --since "1 min ago" | grep groupNN
+... zone groupNN.lab/IN: loaded serial 2026112701
 ```
 
 ## Verificar el funcionamiento con dig/drill
 
 ```
-$ dig @127.0.0.1 example.com A +short
-93.184.216.34
+$ dig @127.0.0.1 www.groupNN.lab A +short
+10.53.G.10
 
-$ dig @127.0.0.1 example.com SOA +short
-ns1.example.com. admin.example.com. 2026080401 3600 600 1209600 3600
+$ dig @127.0.0.1 groupNN.lab SOA +short
+ns0.groupNN.lab. admin.groupNN.lab. 2026112701 3600 600 1209600 3600
 ```
 
 `drill` (de `ldnsutils`, `apt install ldnsutils`) es una alternativa más compacta a `dig`, útil más adelante para inspeccionar DNSSEC:
 
 ```
-$ drill @127.0.0.1 example.com A
+$ drill @127.0.0.1 www.groupNN.lab A
 ;; ->>HEADER<<- opcode: QUERY, rcode: NOERROR, id: ...
 ;; ANSWER SECTION:
-example.com.    3600    IN  A   93.184.216.34
+www.groupNN.lab.    3600    IN  A   10.53.G.10
 ```
 
 Si cualquiera de los dos falla, revisar en este orden: `named-checkzone` (sintaxis), `systemctl status bind9` (¿está corriendo?), `journalctl -u named` (mensaje de error concreto), y por último si el puerto 53 está escuchando (`ss -lntu | grep :53`).
@@ -226,39 +251,41 @@ sequenceDiagram
     Note over S: guarda copia local,<br/>actualiza su serial
 ```
 
-En el `named.conf.local` del **secundario**:
+En el `named.conf.local` de **cada secundario** (`ns1` y `ns2`):
 
 ```
-zone "example.com" {
+zone "groupNN.lab" {
     type secondary;
-    primaries { 192.0.2.1; };   // IP del servidor primario
-    file "/var/cache/bind/example.com.secondary";
+    primaries { 10.53.G.10; };   // IP del servidor primario
+    file "/var/cache/bind/groupNN.lab.secondary";
 };
 ```
 
 (`primaries` es el nombre actual del bloque; en configuraciones antiguas aparece como `masters`, mismo significado.)
 
-**Los NS tienen que reflejar la topología real.** Fíjate que `192.0.2.2` — la IP que le vamos a asignar al secundario — es la misma que ya le dimos a `ns2.example.com` en el archivo de zona del primario, al principio de este módulo. Eso no es casualidad: es el punto que hace que la alta disponibilidad primario/secundario funcione de verdad. Tener la zona sincronizada en el secundario no alcanza si nadie lo va a consultar — para eso, **tanto el primario como el secundario necesitan su propio registro NS, declarado en dos lugares**:
+El archivo `/var/cache/bind/groupNN.lab.secondary` se guarda en formato binario (`raw`), el formato por defecto de BIND para las zonas secundarias: carga más rápido, pero un `cat` muestra basura. Para ver la zona en texto, usa `dig … AXFR` (más abajo), o `named-compilezone -f raw -F text -o - groupNN.lab /var/cache/bind/groupNN.lab.secondary`.
 
-1. **En el archivo de zona** — ya lo tenemos: `NS ns1.example.com` y `NS ns2.example.com`, cada uno con su A correspondiente (`192.0.2.1` y `192.0.2.2`).
-2. **En la zona padre** (registrador/TLD, cubierto al final de este módulo) — tiene que delegar a los dos, no solo al primario. Si el padre delega solo a `ns1`, `ns2` puede estar perfectamente sincronizado y aun así ser irrelevante: los resolvers nunca lo van a descubrir, porque nunca lo van a preguntar por él.
+**Los NS tienen que reflejar la topología real.** Fíjate que `10.53.G.11` y `10.53.G.12` — las IP de los secundarios — son las mismas que ya les dimos a `ns1` y `ns2.groupNN.lab.` en el archivo de zona del primario, al principio de este módulo. Eso no es casualidad: es el punto que hace que la alta disponibilidad primario/secundario funcione de verdad. Tener la zona sincronizada en un secundario no alcanza si nadie lo va a consultar — para eso, **cada servidor necesita su propio registro NS, declarado en dos lugares**:
 
-Sin los dos NS coherentes en ambos lugares, un "secundario" deja de ser alta disponibilidad real y pasa a ser, en el mejor de los casos, un respaldo manual que hay que promover a mano si el primario cae.
+1. **En el archivo de zona** — ya lo tenemos: `NS ns0`, `NS ns1` y `NS ns2`, cada uno con sus A y AAAA.
+2. **En la zona padre** (registrador/TLD, cubierto al final de este módulo) — tiene que delegar a los tres, no solo al primario. Si el padre delega solo a `ns0`, `ns1` y `ns2` pueden estar perfectamente sincronizados y aun así ser irrelevantes: los resolvers nunca los van a descubrir, porque nunca les van a preguntar.
 
-Con esto solo, la transferencia va a fallar — el primario, por defecto, no deja transferir la zona a nadie. Eso se resuelve en la sección siguiente.
+Sin los NS coherentes en ambos lugares, un "secundario" deja de ser alta disponibilidad real y pasa a ser, en el mejor de los casos, un respaldo manual que hay que promover a mano si el primario cae.
 
-Una vez habilitada la transferencia, confirmar en el secundario:
+Con esto solo, la transferencia va a fallar — el primario, por defecto, no deja transferir la zona a nadie que no esté autorizado. Eso se resuelve en la sección siguiente.
 
-```
-$ sudo rndc retransfer example.com
-$ ls -la /var/cache/bind/example.com.secondary
-$ dig @<ip-secundario> example.com SOA +short
-```
-
-Para ver el AXFR en crudo, tal cual lo recibe el secundario (una vez habilitado el permiso en la sección siguiente):
+Una vez habilitada la transferencia, confirmar en cada secundario:
 
 ```
-$ dig @192.0.2.1 example.com AXFR
+$ sudo rndc retransfer groupNN.lab
+$ ls -l /var/cache/bind/groupNN.lab.secondary
+$ dig @127.0.0.1 groupNN.lab SOA +short
+```
+
+Para ver el AXFR en crudo, tal cual lo recibe el secundario (una vez habilitado el permiso en la sección siguiente, y con la clave TSIG):
+
+```
+$ dig -k /etc/bind/transfer-key.key @10.53.G.10 groupNN.lab AXFR
 ```
 
 El serial debe coincidir con el del primario. Si no aparece el archivo, revisar `journalctl -u named` en el secundario — ahí BIND registra explícitamente por qué rechazó o no pudo completar la transferencia.
@@ -269,34 +296,34 @@ En el **primario**, dentro del bloque de la zona (o globalmente en `named.conf.o
 
 ```
 acl "secundarios" {
-    192.0.2.2;   // IP del secundario
+    10.53.G.11; 10.53.G.12;   // IP de los secundarios
 };
 
-zone "example.com" {
+zone "groupNN.lab" {
     type primary;
-    file "/etc/bind/db.example.com";
+    file "/var/lib/bind/db.groupNN.lab";
     allow-transfer { key transfer-key; };
-    also-notify { 192.0.2.2; };
+    also-notify { 10.53.G.11; 10.53.G.12; };
     notify yes;
 };
 ```
 
-`also-notify` + `notify yes` hacen que el primario avise al secundario apenas cambia el serial, en vez de esperar a que el secundario pregunte por su cuenta según el `refresh` del SOA.
+`also-notify` + `notify yes` hacen que el primario avise a los secundarios apenas cambia el serial, en vez de esperar a que pregunten por su cuenta según el `refresh` del SOA.
 
-Restringir por IP (`allow-transfer { secundarios; };`) es un mínimo, pero una IP se puede falsificar. Para autenticar de verdad, TSIG (Transaction Signature — una clave simétrica compartida entre primario y secundario):
+Restringir por IP (`allow-transfer { secundarios; };`) es un mínimo, pero una IP se puede falsificar. Para autenticar de verdad, TSIG (Transaction Signature — una clave simétrica compartida entre primario y secundarios):
 
 ```
 $ tsig-keygen transfer-key
 key "transfer-key" {
-    algorithm hmac-sha256;
-    secret "base64...==";
+	algorithm hmac-sha256;
+	secret "base64...==";
 };
 ```
 
-Ese bloque se copia igual en ambos servidores (`named.conf.options` o un archivo incluido), y luego se referencia en `allow-transfer { key transfer-key; };` en el primario, y en el bloque `primaries` del secundario:
+Ese bloque se copia igual en los tres servidores — mejor en un archivo propio, legible solo por `root` y el grupo `bind` (por ejemplo `/etc/bind/transfer-key.key`, con `chmod 640`), incluido desde `named.conf.local` con `include "/etc/bind/transfer-key.key";` — y luego se referencia en `allow-transfer { key transfer-key; };` en el primario, y en el bloque `primaries` de cada secundario:
 
 ```
-primaries { 192.0.2.1 key transfer-key; };
+primaries { 10.53.G.10 key transfer-key; };
 ```
 
 La elección entre AXFR e IXFR (vistas arriba) es automática: BIND prefiere IXFR si hay journal (`.jnl`) disponible, y solo recurre a AXFR completo si no lo hay — no hace falta configurar nada extra para que el secundario prefiera la incremental, es una negociación automática entre las dos partes. El `dig ... AXFR` manual sigue siendo útil para depurar o inspeccionar la zona completa, aunque el flujo normal en producción use IXFR la mayor parte del tiempo.
@@ -315,24 +342,17 @@ options {
 };
 ```
 
-Regla general: un servidor es **autoritativo** (responde solo por zonas que aloja) o **recursivo/resolver** (resuelve para clientes), nunca las dos cosas a la vez en producción.
+Regla general: un servidor es **autoritativo** (responde solo por zonas que aloja) o **recursivo/resolver** (resuelve para clientes), nunca las dos cosas a la vez en producción. Con `recursion no`, una consulta por un nombre ajeno (`dig @10.53.G.10 www.lacnic.net A`) recibe `status: REFUSED`.
 
 ### Prevenir las respuestas tomadas de caché no deseadas
 
-El cache poisoning (visto en el módulo 1) ataca específicamente a resolvers que cachean respuestas de terceros para reusarlas. Un servidor autoritativo con `recursion no` ya no arma ese tipo de caché — es la primera y principal mitigación. Dos opciones complementarias, para cuando conviene ser explícito:
+El cache poisoning (visto en el módulo 1) ataca específicamente a resolvers que cachean respuestas de terceros para reusarlas. Un servidor autoritativo con `recursion no` ya no arma ese tipo de caché — es la mitigación, y en BIND 9.18 la única que hace falta: sin recursión, `named` completa las secciones adicionales de una respuesta (glue, por ejemplo) solo con datos de las zonas que aloja.
 
-```
-options {
-    additional-from-cache no;
-    additional-from-auth no;
-};
-```
-
-Evitan que `named` complete secciones adicionales de una respuesta (glue, por ejemplo) usando datos que no vienen directamente de una zona que el servidor aloja — reduce todavía más la chance de que datos de terceros terminen filtrando en una respuesta autoritativa.
+Vas a ver en documentación vieja las opciones `additional-from-cache no;` y `additional-from-auth no;` para lo mismo. BIND las eliminó en la versión 9.12: en 9.18, `named-checkconf` las rechaza, así que no las copies.
 
 ### Prevenir las transferencias de zona no deseadas
 
-Por defecto, dejar `allow-transfer` abierto (o sin declarar en versiones viejas de BIND, que a veces default a "cualquiera") permite que cualquiera descargue la zona completa con un simple `dig axfr`. Dos problemas: expone toda la zona de una (reconocimiento fácil para un atacante) y permite que un tercero se pare como secundario no autorizado.
+En BIND 9.18, si no declaras `allow-transfer`, el valor por defecto es `any`: cualquiera puede descargar la zona completa con un simple `dig axfr`. Dos problemas: expone toda la zona de una (reconocimiento fácil para un atacante) y permite que un tercero se pare como secundario no autorizado.
 
 Buena práctica: negar por defecto a nivel global, permitir solo por excepción a nivel de zona:
 
@@ -341,20 +361,22 @@ options {
     allow-transfer { none; };
 };
 
-zone "example.com" {
+zone "groupNN.lab" {
     ...
     allow-transfer { key transfer-key; };
 };
 ```
 
-Combinando ACL/TSIG (sección anterior) con este default-deny, solo los secundarios explícitamente autorizados —y autenticados— pueden transferir.
+Combinando ACL/TSIG (sección anterior) con este default-deny, solo los secundarios explícitamente autorizados —y autenticados— pueden transferir. Un AXFR sin la clave termina en `Transfer failed.`, y el log del servidor lo registra como `zone transfer 'groupNN.lab/AXFR/IN' denied`.
 
 ## Comentarios sobre configurar los NS en la zona padre
 
-Publicar `NS ns1.example.com` y `NS ns2.example.com` en la propia zona no alcanza: la zona **padre** (el registrador o el operador del TLD, según cómo esté delegado el dominio) necesita el mismo juego de NS para delegar correctamente. Dos puntos donde esto suele salir mal:
+Publicar `NS ns0`, `ns1` y `ns2.groupNN.lab.` en la propia zona no alcanza: la zona **padre** (el registrador o el operador del TLD, según cómo esté delegado el dominio; en el laboratorio, `lab.`) necesita el mismo juego de NS para delegar correctamente. Dos puntos donde esto suele salir mal:
 
-- **Glue records**: si el nombre del servidor NS está *dentro* de la zona que delega (`ns1.example.com` para la zona `example.com`), el padre necesita publicar también el registro A/AAAA de ese NS — si no, hay una referencia circular (para resolver `ns1.example.com` hace falta preguntarle a `ns1.example.com`). Esto se configura del lado del registrador, normalmente en una sección separada de "glue" o "servidores DNS" del panel de administración.
+- **Glue records**: si el nombre del servidor NS está *dentro* de la zona que delega (`ns0.groupNN.lab.` para la zona `groupNN.lab.`), el padre necesita publicar también el registro A/AAAA de ese NS — si no, hay una referencia circular (para resolver `ns0.groupNN.lab.` hace falta preguntarle a `ns0.groupNN.lab.`). Esto se configura del lado del registrador, normalmente en una sección separada de "glue" o "servidores DNS" del panel de administración; en el laboratorio, en la pestaña **Registrador** de la página.
 - **Coherencia de delegación**: el set de NS publicado en el padre y el publicado en la propia zona deben coincidir. Si difieren, es una delegación "lame" — algunos resolvers siguen la del padre, otros terminan confundidos, y el comportamiento puede ser inconsistente según qué servidor conteste primero.
+
+Para ver lo que publica el padre, pregúntale sin recursión: `dig +norec @10.53.0.1 groupNN.lab NS` devuelve una **referencia**, con los NS en la sección AUTHORITY y el glue en ADDITIONAL.
 
 Los cambios de NS en el padre suelen tardar en propagarse (TTL del propio registro NS/glue en el padre, más caché de resolvers ya en tránsito) — no es instantáneo, conviene planificarlo con margen si se está migrando de proveedor de DNS.
 
@@ -365,8 +387,9 @@ Los cambios de NS en el padre suelen tardar en propagarse (TTL del propio regist
 | `rndc.key` + grupo `bind` | Autentica el control local de `named`; la causa más común de "rndc no anda" es no poder leer esta clave |
 | `controls` + `rndc.conf` | Habilita y autentica el control remoto de `named` desde otro host |
 | `type primary` / `type secondary` | Distingue quién tiene la copia autoritativa original de la zona |
+| `/var/lib/bind` / `/var/cache/bind` | Zonas primarias, donde `named` puede escribir / zonas transferidas |
 | `allow-transfer` + TSIG | Restringe y autentica quién puede copiar la zona completa |
-| `also-notify` / `notify yes` | El secundario se entera de cambios sin esperar el `refresh` del SOA |
+| `also-notify` / `notify yes` | Los secundarios se enteran de cambios sin esperar el `refresh` del SOA |
 | `recursion no` | Evita que el servidor autoritativo actúe como resolver abierto |
 | Glue records en el padre | Rompe la referencia circular cuando el NS vive dentro de la propia zona |
 

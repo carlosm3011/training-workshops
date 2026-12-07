@@ -31,7 +31,7 @@ body2 = get_placeholder(s2, idx=1)
 set_body_bullets(body2, [
     "Motivación: separar la firma de la publicación",
     "Ventajas y componentes de la arquitectura",
-    "Migrar example.com a hidden signer",
+    "Migrar groupNN.lab. a hidden signer",
     "Verificar la migración",
     "Buenas prácticas: acceso, monitoreo, backups",
 ], size=18, space_after=14)
@@ -75,13 +75,13 @@ add_box(s6, Inches(0.4), Inches(1.2), Inches(2.7), Inches(1.1),
         "Zona sin firmar\n(editada a mano)", fill=DARK, size=12)
 add_arrow(s6, Inches(3.1), Inches(1.75), Inches(3.5), Inches(1.75))
 add_box(s6, Inches(3.5), Inches(1.2), Inches(2.9), Inches(1.1),
-        "signer.example.com\n192.0.2.1 — hidden\nKSK + ZSK privadas", fill=RED, size=11)
+        "signer.groupNN.lab\n10.53.G.10 — hidden\nKSK + ZSK privadas", fill=RED, size=11)
 add_arrow(s6, Inches(4.95), Inches(2.3), Inches(2.3), Inches(2.95))
 add_arrow(s6, Inches(4.95), Inches(2.3), Inches(7.6), Inches(2.95))
 add_box(s6, Inches(0.9), Inches(2.95), Inches(2.9), Inches(0.9),
-        "ns2.example.com\n192.0.2.2 — público", fill=DARK, size=11)
+        "ns1.groupNN.lab\n10.53.G.11 — público", fill=DARK, size=11)
 add_box(s6, Inches(6.15), Inches(2.95), Inches(2.9), Inches(0.9),
-        "ns3.example.com\n192.0.2.3 — público", fill=DARK, size=11)
+        "ns2.groupNN.lab\n10.53.G.12 — público", fill=DARK, size=11)
 add_arrow(s6, Inches(2.35), Inches(3.85), Inches(2.35), Inches(4.15))
 add_arrow(s6, Inches(7.6), Inches(3.85), Inches(7.6), Inches(4.15))
 add_box(s6, Inches(2.7), Inches(4.15), Inches(4.6), Inches(0.85),
@@ -94,18 +94,18 @@ add_multiline_textbox(s6, Inches(0.4), Inches(5.1), Inches(9.2), Inches(0.5), [
 # Slide 7 -- TITLE_ONLY: archivo de zona
 # ---------------------------------------------------------------------------
 s7 = prs.slides.add_slide(layouts["TITLE_ONLY"])
-set_title(s7, "Archivo de zona: sale ns1, entra ns3")
+set_title(s7, "Archivo de zona: sale ns0, el SOA apunta al signer")
 add_code_block(s7, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.9), [
     "$TTL 3600",
-    "example.com. IN SOA signer.example.com. admin.example.com. (",
-    "                    2026080601 ; serial",
-    "                    3600 3600 600 1209600 )",
-    "example.com.     IN  NS    ns2.example.com.",
-    "example.com.     IN  NS    ns3.example.com.",
-    "ns2.example.com. IN  A     192.0.2.2",
-    "ns3.example.com. IN  A     192.0.2.3",
-    "example.com.     IN  A     93.184.216.34",
-    "www.example.com. IN  CNAME example.com.",
+    "groupNN.lab.     IN  SOA  signer.groupNN.lab. admin.groupNN.lab. (",
+    "                          2026112801 3600 600 1209600 3600 )",
+    "groupNN.lab.     IN  NS   ns1.groupNN.lab.",
+    "groupNN.lab.     IN  NS   ns2.groupNN.lab.",
+    "ns1.groupNN.lab. IN  A    10.53.G.11",
+    "ns1.groupNN.lab. IN  AAAA fd53::G:11",
+    "ns2.groupNN.lab. IN  A    10.53.G.12",
+    "ns2.groupNN.lab. IN  AAAA fd53::G:12",
+    "www.groupNN.lab. IN  A    10.53.G.10",
 ], size=13)
 
 # ---------------------------------------------------------------------------
@@ -115,8 +115,9 @@ s8 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s8, "Dos cambios intencionales")
 body8 = get_placeholder(s8, idx=1)
 set_body_bullets(body8, [
-    "El MNAME del SOA (signer.example.com) no aparece en el NS RRset — no es un error, el MNAME no tiene por qué ser público",
-    "ns1.example.com desaparece por completo — un NS \"fantasma\" es peor que no tenerlo",
+    "El MNAME del SOA (signer.groupNN.lab.) no aparece en el NS RRset — no es un error, el MNAME no tiene por qué ser público",
+    "ns0.groupNN.lab. desaparece por completo, con sus direcciones — un NS \"fantasma\" es peor que no tenerlo",
+    "ns1 y ns2 ya eran secundarios desde el módulo 3: siguen igual, ahora como los únicos públicos",
 ], size=18, space_after=15)
 
 # ---------------------------------------------------------------------------
@@ -125,12 +126,12 @@ set_body_bullets(body8, [
 s9 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s9, "El signer: firma, pero no atiende consultas")
 add_code_block(s9, Inches(0.4), Inches(1.1), Inches(9.2), Inches(2.5), [
-    "zone \"example.com\" {",
+    "zone \"groupNN.lab\" {           // sin cambios desde el módulo 4",
     "    type primary;",
     "    dnssec-policy \"operadores\";",
     "    inline-signing yes;",
     "    allow-transfer { key transfer-key; };",
-    "    also-notify { 192.0.2.2; 192.0.2.3; };",
+    "    also-notify { 10.53.G.11; 10.53.G.12; };",
     "    notify yes;",
     "};",
 ], size=13)
@@ -149,18 +150,18 @@ set_title(s10, "allow-query { none; } es lo que realmente\nhace \"hidden\" al si
 # Slide 11 -- TITLE_ONLY: servidores públicos
 # ---------------------------------------------------------------------------
 s11 = prs.slides.add_slide(layouts["TITLE_ONLY"])
-set_title(s11, "Los públicos: ns2 sin cambios, ns3 nuevo")
+set_title(s11, "Los públicos: NOTIFY solo del signer")
 add_code_block(s11, Inches(0.4), Inches(1.15), Inches(9.2), Inches(1.7), [
-    "# ns3 — misma receta del módulo 3",
-    "zone \"example.com\" {",
+    "# la zona, sin cambios desde el módulo 3",
+    "zone \"groupNN.lab\" {",
     "    type secondary;",
-    "    primaries { 192.0.2.1 key transfer-key; };",
-    "    file \"/var/cache/bind/example.com.secondary\";",
+    "    primaries { 10.53.G.10 key transfer-key; };",
+    "    file \"/var/cache/bind/groupNN.lab.secondary\";",
     "};",
 ], size=13)
 add_code_block(s11, Inches(0.4), Inches(3.1), Inches(9.2), Inches(0.9), [
     "# endurecimiento nuevo: quién puede gatillar una retransferencia",
-    "options { allow-notify { 192.0.2.1; }; };",
+    "options { allow-notify { 10.53.G.10; }; };",
 ], size=13)
 
 # ---------------------------------------------------------------------------
@@ -170,10 +171,11 @@ s12 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s12, "Actualizar NS y glue en el padre: el orden importa")
 body12 = get_placeholder(s12, idx=1)
 set_body_bullets(body12, [
-    "1. Agregar ns3 (glue + NS) al padre antes de sacar ns1",
-    "2. Confirmar que ns2 y ns3 sirven la zona firmada correctamente",
-    "3. Recién ahí, quitar ns1 del padre",
-    "4. Esperar el TTL del NS/glue viejo antes de dar la migración por terminada",
+    "1. Mientras cambia la zona, el padre sigue delegando a los tres",
+    "2. Confirmar que ns1 y ns2 sirven la zona firmada correctamente",
+    "3. Recién ahí, quitar ns0 del padre (en el laboratorio: Registrador)",
+    "4. Esperar el TTL del NS/glue viejo antes de esconder al signer",
+    "Con un solo secundario: agregar otro público al padre antes de sacar ns0",
 ], size=17, space_after=12)
 
 # ---------------------------------------------------------------------------
@@ -182,14 +184,15 @@ set_body_bullets(body12, [
 s13 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s13, "Verificar")
 add_code_block(s13, Inches(0.4), Inches(1.15), Inches(9.2), Inches(2.6), [
-    "$ dig @192.0.2.2 example.com A +dnssec +short    # ns2, firmado",
-    "$ dig @192.0.2.3 example.com A +dnssec +short    # ns3, firmado",
+    "$ dig @10.53.G.11 www.groupNN.lab A +dnssec +short    # ns1, firmado",
+    "$ dig @10.53.G.12 www.groupNN.lab A +dnssec +short    # ns2, firmado",
     "",
-    "$ dig @192.0.2.1 example.com A +short             # el signer",
-    ";; connection timed out; no servers could be reached",
+    "$ dig @10.53.G.10 www.groupNN.lab A                    # el signer",
+    ";; ->>HEADER<<- opcode: QUERY, status: REFUSED, ...",
 ], size=13)
-add_multiline_textbox(s13, Inches(0.4), Inches(4.05), Inches(9.2), Inches(0.7), [
-    "Ese timeout es el resultado esperado — si el signer contesta, allow-query no está funcionando.",
+add_multiline_textbox(s13, Inches(0.4), Inches(4.05), Inches(9.2), Inches(1.0), [
+    "REFUSED es el resultado esperado — si el signer contesta con datos, allow-query no funciona.",
+    "Es una negativa, no un silencio: para que la consulta ni llegue (timeout), un firewall.",
 ], size=14, color=RED, italic=True)
 
 # ---------------------------------------------------------------------------
@@ -199,9 +202,9 @@ s14 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s14, "Buenas prácticas: acceso y monitoreo")
 body14 = get_placeholder(s14, idx=1)
 set_body_bullets(body14, [
-    "Firewall: negar todo el tráfico entrante al signer salvo desde ns2/ns3 — allow-query no es la única capa",
+    "Firewall: negar todo el tráfico entrante al signer salvo desde ns1/ns2 — allow-query no es la única capa",
     "Acceso administrativo (SSH, rndc remoto): red de gestión separada de la de clientes DNS",
-    "Monitoreo: todo lo del módulo 5 aplica igual, contra ns2/ns3 — no contra el signer",
+    "Monitoreo: todo lo del módulo 5 aplica igual, contra ns1/ns2 — no contra el signer",
 ], size=17, space_after=13)
 
 # ---------------------------------------------------------------------------
@@ -224,8 +227,7 @@ s16 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s16, "Resumen")
 add_table(s16, Inches(0.3), Inches(1.3), Inches(9.4), Inches(3.65), [
     ("Concepto", "Qué logra"),
-    ("allow-query { none; } en el signer", "Su única función de red es firmar y transferir"),
-    ("also-notify a ambos públicos", "El signer avisa a los dos servidores públicos"),
+    ("allow-query { none; } en el signer", "REFUSED a toda consulta: solo firma y transfiere; un firewall evita que lleguen"),
     ("allow-notify en los públicos", "Evita un NOTIFY falsificado disparando una retransferencia"),
     ("MNAME del SOA ≠ un NS público", "Normal en hidden-signer — no implica reachability pública"),
     ("Backup del key-directory completo", "Incluye el estado de KASP, no solo las claves"),
@@ -238,7 +240,7 @@ s17 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s17, "Antes de lo avanzado")
 body17 = get_placeholder(s17, idx=1)
 set_body_bullets(body17, [
-    "El signer nunca aparece en el NS RRset ni en el glue del padre — solo ns2 y ns3 lo hacen",
+    "El signer nunca aparece en el NS RRset ni en el glue del padre — solo ns1 y ns2 lo hacen",
     "La migración es la misma disciplina de coherencia de NS/glue del módulo 3, aplicada a un cambio real",
     "Siguiente: Módulo 7 — NSEC3 y la mecánica completa de rollovers gestionados por KASP",
 ], size=18, space_after=16)

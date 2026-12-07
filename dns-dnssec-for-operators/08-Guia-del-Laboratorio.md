@@ -93,23 +93,14 @@ Un escenario que no empieza en blanco abre su capítulo con "Comprueba el punto 
 
 ## Antes de empezar: qué cambia respecto del libro
 
-Los nodos son Ubuntu 24.04 con BIND 9.18 y systemd, igual que los servidores del libro, así que `systemctl`, `journalctl -u named`, `rndc` y las rutas de `/etc/bind` funcionan como en el texto. Lo que cambia:
+Los nodos son Ubuntu 24.04 con BIND 9.18 y systemd, igual que los servidores del libro, y los módulos 3 a 6 usan los nombres y las direcciones del laboratorio (`groupNN.lab.`, `10.53.G.10`–`12`, `lab.` como zona padre), así que sus comandos funcionan tal cual en tus nodos. Lo que cambia:
 
 | En el libro | En el laboratorio |
 | --- | --- |
-| `example.com` | `groupNN.lab.` |
-| `192.0.2.1`, `.2`, `.3` | `10.53.G.10`, `.11`, `.12` (tus tres nodos autoritativos) |
-| `ns1`, `ns2`, `ns3.example.com` | `ns0`, `ns1`, `ns2.groupNN.lab.` (ya delegados en `lab.`) |
 | `sudo …` | No hace falta: en la terminal ya eres `root`. |
 | Instalar BIND (`apt install bind9 …`) | Ya está instalado y corriendo, con la configuración de Ubuntu sin tocar. `rndc` ya funciona en cada nodo. |
-| Archivo de zona en `/etc/bind/db.example.com` | En `/var/lib/bind/db.groupNN.lab`. Con firma inline (módulo 4), `named` escribe archivos junto al de la zona (`.signed`, `.jnl`), y no puede escribir en `/etc/bind`: falla con `permission denied`. `/var/lib/bind` es el directorio que Ubuntu prevé para eso. |
 | AppArmor | No está activo dentro de los containers; los errores de AppArmor del módulo 3 no aparecen. |
-| Delegación y glue en el padre | Ya están hechos para `ns0`, `ns1` y `ns2`. Los cambias, y publicas el DS, en la pestaña **Registrador** de la página. |
-| `rndc reload example.com` tras activar la política | `rndc reconfig`: un cambio en `named.conf.local` no se aplica recargando solo la zona. |
-| `rndc signing -list` | `rndc dnssec -status groupNN.lab` (con `dnssec-policy`, BIND rechaza `signing -list`). |
-| `dnssec-verify … example.com.signed` | `rndc sync` primero y `-I raw` (ver el capítulo 10). |
-| `delv @127.0.0.1 …` | `delv-lab @10.53.0.1 …` (ver "Validar con `delv-lab`", más abajo). |
-| `allow-query { none; }` produce un timeout | Produce `status: REFUSED`. Un timeout requeriría además un firewall. |
+| Delegación y glue en el padre, DS | La delegación ya está hecha para `ns0`, `ns1` y `ns2`. La cambias, y publicas el DS, en la pestaña **Registrador** de la página, que hace de panel del registrador. |
 
 Si `apt install` responde `Unable to locate package`, corre `apt update` primero.
 

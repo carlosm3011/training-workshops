@@ -72,18 +72,18 @@ bh = Inches(1.1)
 gap = Inches(0.4)
 x0 = Inches(0.4)
 by = Inches(1.5)
-add_box(s5, x0, by, bw, bh, "db.example.com\n(fuente sin firmar,\nla editas tú)", fill=DARK, size=12)
+add_box(s5, x0, by, bw, bh, "db.groupNN.lab\n(fuente sin firmar,\nla editas tú)", fill=DARK, size=12)
 add_arrow(s5, x0 + bw, by + bh // 2, x0 + bw + gap, by + bh // 2)
 add_box(s5, x0 + bw + gap, by, bw, bh, "copia firmada\n(gestionada por named)", fill=RED, size=12)
 add_arrow(s5, x0 + 2 * bw + gap, by + bh // 2, x0 + 2 * bw + 2 * gap, by + bh // 2)
-add_box(s5, x0 + 2 * (bw + gap), by, bw, bh, "Secundario\n(AXFR/IXFR, sin cambios)", fill=DARK, size=12)
+add_box(s5, x0 + 2 * (bw + gap), by, bw, bh, "Secundarios\n(AXFR/IXFR, sin cambios)", fill=DARK, size=12)
 add_multiline_textbox(s5, Inches(0.4), Inches(3.0), Inches(9.2), Inches(0.9), [
-    "El archivo que editas a mano pasa a ser la fuente sin firmar; named mantiene",
-    "por separado la copia firmada, y es esa la que se responde y se transfiere.",
+    "El archivo que editas a mano pasa a ser la fuente sin firmar; named mantiene la copia",
+    "firmada junto a ella, en /var/lib/bind (en /etc/bind no puede escribir: permission denied).",
 ], size=14, color=GRAY)
 add_code_block(s5, Inches(0.4), Inches(4.0), Inches(9.2), Inches(1.15), [
-    "$ sudo mkdir -p /etc/bind/keys/example.com",
-    "$ sudo chown bind:bind /etc/bind/keys/example.com",
+    "$ sudo mkdir -p /etc/bind/keys/groupNN.lab",
+    "$ sudo chown bind:bind /etc/bind/keys/groupNN.lab",
 ], size=12)
 
 # ---------------------------------------------------------------------------
@@ -146,15 +146,15 @@ add_multiline_textbox(s7b, Inches(0.4), Inches(4.9), Inches(9.2), Inches(0.5), [
 s8 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s8, "La zona: named.conf.local")
 add_code_block(s8, Inches(0.4), Inches(1.15), Inches(9.2), Inches(3.0), [
-    "zone \"example.com\" {",
+    "zone \"groupNN.lab\" {",
     "    type primary;",
-    "    file \"/etc/bind/db.example.com\";",
-    "    key-directory \"/etc/bind/keys/example.com\";",
+    "    file \"/var/lib/bind/db.groupNN.lab\";",
+    "    key-directory \"/etc/bind/keys/groupNN.lab\";",
     "    dnssec-policy \"operadores\";",
     "    inline-signing yes;",
     "",
     "    allow-transfer { key transfer-key; };",
-    "    also-notify { 192.0.2.2; };",
+    "    also-notify { 10.53.G.11; 10.53.G.12; };",
     "    notify yes;",
     "};",
 ], size=13)
@@ -169,17 +169,16 @@ s9 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s9, "Firmado automático de zona")
 add_code_block(s9, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.9), [
     "$ named-checkconf",
-    "$ sudo rndc reload example.com",
-    "zone example.com/IN: reloaded",
+    "$ sudo rndc reconfig        # no \"rndc reload groupNN.lab\": cambió la configuración",
     "",
-    "$ journalctl -u named --since \"1 min ago\"",
-    "... DNSKEY (Kexample.com.+013+41230) is now published",
-    "... DNSKEY (Kexample.com.+013+54915) is now published",
-    "... zone example.com/IN: signing zone: done",
+    "$ journalctl -u named --since \"1 min ago\" | grep groupNN",
+    "... DNSKEY groupNN.lab/ECDSAP256SHA256/54915 (KSK) is now published",
+    "... DNSKEY groupNN.lab/ECDSAP256SHA256/41230 (ZSK) is now published",
     "",
-    "$ rndc signing -list example.com",
-    "Signing with key 013+41230",
-    "Signing with key 013+54915",
+    "$ sudo rndc dnssec -status groupNN.lab",
+    "dnssec-policy: operadores",
+    "key: 54915 (ECDSAP256SHA256), KSK",
+    "key: 41230 (ECDSAP256SHA256), ZSK",
 ], size=12)
 
 # ---------------------------------------------------------------------------
@@ -188,13 +187,13 @@ add_code_block(s9, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.9), [
 s10 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s10, "Verificación de la firma")
 add_code_block(s10, Inches(0.4), Inches(1.1), Inches(9.2), Inches(3.0), [
-    "$ dig @127.0.0.1 example.com DNSKEY +dnssec +multiline",
-    "example.com. IN DNSKEY 256 3 13 ( ... ) ; ZSK; key id = 41230",
-    "example.com. IN DNSKEY 257 3 13 ( ... ) ; KSK; key id = 54915",
+    "$ dig @127.0.0.1 groupNN.lab DNSKEY +dnssec +multiline",
+    "groupNN.lab. IN DNSKEY 256 3 13 ( ... ) ; ZSK; ... key id = 41230",
+    "groupNN.lab. IN DNSKEY 257 3 13 ( ... ) ; KSK; ... key id = 54915",
     "",
-    "$ dig @127.0.0.1 example.com A +dnssec +short",
-    "93.184.216.34",
-    "A 13 2 3600 20260819 20260805 41230 example.com. ...",
+    "$ dig @127.0.0.1 www.groupNN.lab A +dnssec +short",
+    "10.53.G.10",
+    "A 13 3 3600 20261221185048 20261207212738 41230 groupNN.lab. ...",
 ], size=13)
 add_multiline_textbox(s10, Inches(0.4), Inches(4.35), Inches(9.2), Inches(0.6), [
     "Mismo patrón que isc.org: la KSK (54915) firma el DNSKEY RRset, la ZSK (41230) firma el resto.",
@@ -206,21 +205,22 @@ add_multiline_textbox(s10, Inches(0.4), Inches(4.35), Inches(9.2), Inches(0.6), 
 s11b = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s11b, "delv valida la cadena de confianza")
 add_code_block(s11b, Inches(0.4), Inches(1.1), Inches(9.2), Inches(1.8), [
-    "$ delv @127.0.0.1 example.com A",
-    ";; validating example.com/A: no valid signature found...",
-    ";; resolution failed: insecure",
-    "93.184.216.34",
+    "$ delv-lab @10.53.0.1 www.groupNN.lab A",
+    "; unsigned answer",
+    "www.groupNN.lab.  3600  IN  A  10.53.G.10",
 ], size=13)
-add_multiline_textbox(s11b, Inches(0.4), Inches(3.15), Inches(9.2), Inches(0.9), [
+add_multiline_textbox(s11b, Inches(0.4), Inches(3.15), Inches(9.2), Inches(1.4), [
     "A diferencia de dig, delv no solo pregunta si la firma existe — intenta validar",
     "la cadena de confianza completa, como haría un resolver validador real.",
+    "Necesita un resolver recursivo. En internet: delv @tu-resolver (ancla de la raíz);",
+    "en el laboratorio: delv-lab (ancla de lab.) contra el master.",
 ], size=14, color=GRAY)
 
 # ---------------------------------------------------------------------------
-# Slide 13 -- MAIN_POINT: delv insecure es esperado
+# Slide 13 -- MAIN_POINT: delv unsigned answer es esperado
 # ---------------------------------------------------------------------------
 s11 = prs.slides.add_slide(layouts["MAIN_POINT"])
-set_title(s11, "delv dice \"insecure\" — y está bien.\nEl DS todavía no está publicado en el padre.")
+set_title(s11, "\"unsigned answer\" — y está bien.\nTodavía no hay DS en el padre.")
 
 # ---------------------------------------------------------------------------
 # Slide 14 -- TITLE_ONLY: dnssec-verify
@@ -228,12 +228,17 @@ set_title(s11, "delv dice \"insecure\" — y está bien.\nEl DS todavía no est�
 s12 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s12, "dnssec-verify: chequear sin depender del padre")
 add_code_block(s12, Inches(0.4), Inches(1.15), Inches(9.2), Inches(2.6), [
-    "$ dnssec-verify -o example.com /var/cache/bind/example.com.signed",
-    "Verifying the zone using the following algorithms: ECDSAP256SHA256.",
+    "$ sudo rndc sync groupNN.lab",
+    "$ dnssec-verify -I raw -o groupNN.lab /var/lib/bind/db.groupNN.lab.signed",
+    "...",
     "Zone fully signed:",
     "Algorithm: ECDSAP256SHA256: KSKs: 1 active, 0 stand-by, 0 revoked",
     "                            ZSKs: 1 active, 0 stand-by, 0 revoked",
 ], size=13)
+add_multiline_textbox(s12, Inches(0.4), Inches(3.95), Inches(9.2), Inches(1.0), [
+    "rndc sync vuelca el journal al archivo, que está en formato raw (-I raw).",
+    "Recién firmada, espera un minuto: antes, dnssec-verify dice No valid NSEC/NSEC3 chain.",
+], size=13, color=GRAY)
 
 # ---------------------------------------------------------------------------
 # Slide 15 -- TITLE_ONLY: publicar el DS (dsfromkey + flujo)
@@ -241,14 +246,14 @@ add_code_block(s12, Inches(0.4), Inches(1.15), Inches(9.2), Inches(2.6), [
 s13 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s13, "Publicación del DS en el padre")
 add_code_block(s13, Inches(0.4), Inches(1.1), Inches(9.2), Inches(1.1), [
-    "$ dnssec-dsfromkey /etc/bind/keys/example.com/Kexample.com.+013+54915.key",
-    "example.com. IN DS 54915 13 2 A94C3B1F... (SHA-256)",
+    "$ dnssec-dsfromkey /etc/bind/keys/groupNN.lab/KgroupNN.lab.+013+54915.key",
+    "groupNN.lab. IN DS 54915 13 2 A94C3B1F...",
 ], size=12)
 add_multiline_textbox(s13, Inches(0.4), Inches(2.5), Inches(9.2), Inches(2.3), [
     "1.  Confirmar que la zona ya firma correctamente — nunca publicar el DS antes",
-    "2.  Cargar el DS en el panel del registrador/TLD",
+    "2.  Cargar el DS en el panel del registrador/TLD (en el laboratorio: Registrador)",
     "3.  Esperar propagación (TTL del DS + caché de resolvers)",
-    "4.  Volver a correr delv — debería pasar de insecure a validado",
+    "4.  Volver a correr delv — debería pasar de unsigned answer a validado",
 ], size=15)
 
 # ---------------------------------------------------------------------------
@@ -257,12 +262,12 @@ add_multiline_textbox(s13, Inches(0.4), Inches(2.5), Inches(9.2), Inches(2.3), [
 s14 = prs.slides.add_slide(layouts["TITLE_ONLY"])
 set_title(s14, "La cadena de confianza queda completa")
 add_code_block(s14, Inches(0.4), Inches(1.3), Inches(9.2), Inches(1.1), [
-    "$ delv @127.0.0.1 example.com A",
+    "$ delv-lab @10.53.0.1 www.groupNN.lab A",
     "; fully validated",
-    "93.184.216.34",
+    "www.groupNN.lab.  3600  IN  A  10.53.G.10",
 ], size=15)
 add_multiline_textbox(s14, Inches(0.4), Inches(2.8), Inches(9.2), Inches(0.7), [
-    "Raíz → TLD → example.com, tal como se planteó en el módulo 1.",
+    "Raíz → TLD → tu zona, como en el módulo 1; en el laboratorio, ancla de lab. → lab. → groupNN.lab.",
 ], size=15, color=GRAY, italic=True)
 
 # ---------------------------------------------------------------------------
@@ -295,7 +300,8 @@ set_title(s16, "Resumen")
 add_table(s16, Inches(0.4), Inches(1.15), Inches(9.2), Inches(3.4), [
     ("Concepto", "Qué logra"),
     ("dnssec-policy", "Perfil reutilizable: algoritmo, tiempos de vida, parámetros de firma"),
-    ("inline-signing yes", "El archivo de zona pasa a ser fuente sin firmar; named guarda la copia firmada aparte"),
+    ("inline-signing yes", "El archivo de zona pasa a ser fuente sin firmar; named guarda la copia firmada junto a ella"),
+    ("rndc reconfig", "Aplica un cambio de configuración de la zona; rndc reload zona solo relee los datos"),
     ("dnssec-dsfromkey", "Genera el registro DS a partir de la KSK, para publicar en el padre"),
     ("DS en el padre", "Cierra la cadena de confianza — sin esto, la zona firma pero nadie la valida"),
     ("Rollover ZSK vs KSK", "El de ZSK es automático; el de KSK requiere actualizar el DS a mano"),
@@ -309,8 +315,8 @@ s17 = prs.slides.add_slide(layouts["TITLE_AND_BODY"])
 set_title(s17, "Antes de monitorear")
 body17 = get_placeholder(s17, idx=1)
 set_body_bullets(body17, [
-    "El mismo primario del módulo 3 ahora firma la zona; el secundario sigue funcionando sin cambios",
-    "Firmar la zona no alcanza por sí solo — sin el DS en el padre, un validador la sigue viendo insecure",
+    "El mismo primario del módulo 3 ahora firma la zona; los secundarios siguen funcionando sin cambios",
+    "Firmar la zona no alcanza por sí solo — sin el DS en el padre, un validador la sigue viendo como insegura (unsigned answer)",
     "Siguiente: Módulo 5 — qué vigilar en una zona firmada y cómo diagnosticar cuando algo falla",
 ], size=18, space_after=16)
 

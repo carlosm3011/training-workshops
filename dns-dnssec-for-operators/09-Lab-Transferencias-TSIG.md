@@ -69,7 +69,7 @@ www.groupNN.lab.    IN  A     10.53.G.10
 
 Los tres NS y sus direcciones coinciden con la delegación y el glue que `lab.` ya publica: es la "coherencia de delegación" del final del módulo 3.
 
-En el laboratorio, las zonas van en `/var/lib/bind`, no en `/etc/bind` como en el libro: ahí `named` puede escribir archivos junto a la zona (journals y, en el laboratorio de firma, la copia firmada). Dale el archivo al usuario `bind` y revísalo:
+Las zonas van en `/var/lib/bind`, no en `/etc/bind` (módulo 3): ahí `named` puede escribir archivos junto a la zona (journals y, en el laboratorio de firma, la copia firmada). Dale el archivo al usuario `bind` y revísalo:
 
 ```
 # chown bind:bind /var/lib/bind/db.groupNN.lab
